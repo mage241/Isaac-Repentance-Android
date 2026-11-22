@@ -11,10 +11,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.util.Base64
+import java.io.InputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import android.util.Base64
+import android.util.Base64OutputStream
 
 /**
  * Runs the imported distribution from app-private storage under a secure local origin.
@@ -117,9 +120,8 @@ class GameRuntimeActivity : Activity() {
 
                 val isBase64 = uri.getQueryParameter("b64") == "1"
                 val stream = when {
-                    bytes != null && isBase64 -> ByteArrayInputStream(
-                        Base64.getEncoder().encode(bytes)
-                    )
+                    isBase64 && bytes != null -> ByteArrayInputStream(Base64.encode(bytes, Base64.NO_WRAP))
+                    isBase64 -> base64Stream(FileInputStream(file))
                     bytes != null -> ByteArrayInputStream(bytes)
                     else -> FileInputStream(file)
                 }
@@ -139,6 +141,26 @@ class GameRuntimeActivity : Activity() {
             } catch (_: Exception) {
                 errorResponse(500, "Could not read runtime file")
             }
+        }
+
+
+        /**
+         * The upstream host uses synchronous XHR and expects base64 text. Stream
+         * the encoding so large archives do not need to be copied into RAM.
+         */
+        private fun base64Stream(source: InputStream): InputStream {
+            val pipeIn = PipedInputStream(64 * 1024)
+            val pipeOut = PipedOutputStream(pipeIn)
+            Thread {
+                try {
+                    Base64OutputStream(pipeOut, Base64.NO_WRAP).use { encoded ->
+                        source.use { it.copyTo(encoded) }
+                    }
+                } catch (_: Exception) {
+                    runCatching { pipeOut.close() }
+                }
+            }.start()
+            return pipeIn
         }
 
         private fun readSlice(file: File, offset: Long, requested: Long): ByteArray {
