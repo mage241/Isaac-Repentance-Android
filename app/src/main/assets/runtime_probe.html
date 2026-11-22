@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Isaac Android Runtime Probe</title>
+<style>
+body{margin:0;padding:22px;background:#17151b;color:#eee6f1;font:16px system-ui}
+h1{color:#ffd477;font-size:22px} .item{padding:12px;margin:9px 0;background:#29242f;border-radius:9px}
+.ok{color:#8ee6a1}.bad{color:#ff9c9c}.unknown{color:#ffd477}
+small{color:#bdb4c5}
+</style>
+</head>
+<body>
+<h1>ANDROID RUNTIME CHECK</h1>
+<p>This checks the browser features needed by the Repentance+ WebAssembly port. It does not launch the game.</p>
+<div id="results"></div>
+<p><small>Send a screenshot of this screen. Include the Android System WebView version from Android Settings if possible.</small></p>
+<script>
+const out=document.getElementById('results');
+function row(name,ok,detail){
+ const d=document.createElement('div'); d.className='item';
+ const state=ok===true?'PASS':ok===false?'MISSING':'UNKNOWN';
+ d.innerHTML='<strong>'+name+'</strong><br><span class="'+(ok===true?'ok':ok===false?'bad':'unknown')+'">'+state+'</span><br><small>'+detail+'</small>';
+ out.appendChild(d);
+}
+const wasm=typeof WebAssembly!=='undefined';
+row('WebAssembly',wasm,wasm?'WebAssembly API exists':'WebAssembly unavailable');
+const jspi=wasm && typeof WebAssembly.Suspending==='function' && typeof WebAssembly.promising==='function';
+row('WebAssembly JSPI',jspi,jspi?'Suspending and promising APIs are present':'JSPI APIs are not exposed by this WebView');
+let gl2=false;
+try{const c=document.createElement('canvas');gl2=!!c.getContext('webgl2');}catch(e){}
+row('WebGL 2',gl2,gl2?'WebGL 2 context created':'WebGL 2 context unavailable');
+const audio=!!(window.AudioContext||window.webkitAudioContext);
+row('WebAudio',audio,audio?'AudioContext API exists':'WebAudio unavailable');
+row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',typeof SharedArrayBuffer!=='undefined'?'SharedArrayBuffer exposed':'SharedArrayBuffer not exposed (not necessarily a blocker for this port)');
+row('User agent',null,navigator.userAgent);
+row('Screen',null,screen.width+' × '+screen.height+'; DPR '+devicePixelRatio);
+</script>
+</body>
+</html>
