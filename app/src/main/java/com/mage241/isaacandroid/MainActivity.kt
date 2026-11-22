@@ -3,7 +3,6 @@ package com.mage241.isaacandroid
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -12,13 +11,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * First milestone: a real Android shell that can remember the user's own game
- * folder. It does not yet run the Windows game; see RuntimeStatus below.
+ * Existing launcher UI. The game runtime is not integrated yet.
+ * Runtime probing is the first step toward embedding the Repentance+ WebAssembly port.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var installManager: GameInstallManager
     private lateinit var status: TextView
-    private lateinit var launchButton: Button
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -46,7 +44,7 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(28, 28, 28, 28)
+            setPadding(28, 20, 28, 20)
             setBackgroundColor(0xFF17151B.toInt())
         }
         val heading = TextView(this).apply {
@@ -59,33 +57,25 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(0xFFEAE6EE.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 20)
+            setPadding(0, 16, 0, 14)
         }
         val gameButton = makeButton("SELECT GAME FOLDER") { chooseGame.launch(null) }
         val modsButton = makeButton("SELECT MODS FOLDER (OPTIONAL)") { chooseMods.launch(null) }
-        launchButton = makeButton("LAUNCH GAME — NOT READY") {
-            Toast.makeText(this, RuntimeStatus.message, Toast.LENGTH_LONG).show()
+        val probeButton = makeButton("TEST ANDROID GAME RUNTIME") {
+            startActivity(android.content.Intent(this, RuntimeProbeActivity::class.java))
         }
-        launchButton.isEnabled = false
-        val diagnostics = TextView(this).apply {
-            text = DeviceCompatibility.createReport(this@MainActivity)
-            textSize = 11f
-            setTextColor(0xFFB8B1BE.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 8)
-        }\n        val note = TextView(this).apply {
-            text = "This launcher does not include game files. Select a copy you own.\n\n" +
-                RuntimeStatus.message
+        val note = TextView(this).apply {
+            text = "The launcher is working. The actual Repentance+ runtime is the current development target."
             textSize = 12f
             setTextColor(0xFFB8B1BE.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 0)
+            setPadding(0, 12, 0, 0)
         }
-        listOf(heading, status, gameButton, modsButton, launchButton, note, diagnostics).forEach {
+        listOf(heading, status, gameButton, modsButton, probeButton, note).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 12 })
+            ).apply { bottomMargin = 10 })
         }
         setContentView(root)
     }
@@ -100,7 +90,7 @@ class MainActivity : AppCompatActivity() {
         if (!installManager.looksLikeGameFolder(uri)) {
             Toast.makeText(
                 this,
-                "Folder saved, but no likely Isaac executable was found at its top level.",
+                "Folder saved. The current folder validator expects a Windows executable; this will need updating for the WebAssembly build pipeline.",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -121,9 +111,4 @@ class MainActivity : AppCompatActivity() {
         status.text = if (uri == null) "No game folder selected."
         else "Game folder: " + (installManager.folderName(uri) ?: "selected")
     }
-}
-
-private object RuntimeStatus {
-    const val message =
-        "The Windows compatibility runtime is not integrated yet. This build is a launcher prototype, not a playable port."
 }
