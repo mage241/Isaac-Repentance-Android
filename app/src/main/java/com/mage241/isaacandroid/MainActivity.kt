@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, RuntimeStatus.message, Toast.LENGTH_LONG).show()
         }
         launchButton.isEnabled = false
-        val note = TextView(this).apply {
+        val diagnostics = TextView(this).apply {\n            text = DeviceCompatibility.createReport(this@MainActivity)\n            textSize = 11f\n            setTextColor(0xFFB8B1BE.toInt())\n            gravity = Gravity.CENTER\n            setPadding(0, 12, 0, 8)\n        }\n        val note = TextView(this).apply {
             text = "This launcher does not include game files. Select a copy you own.\n\n" +
                 RuntimeStatus.message
             textSize = 12f
@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 20, 0, 0)
         }
-        listOf(heading, status, gameButton, modsButton, launchButton, note).forEach {
+        listOf(heading, status, gameButton, modsButton, launchButton, note, diagnostics).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
