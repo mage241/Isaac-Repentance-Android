@@ -11,16 +11,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Existing launcher UI. The game runtime is not integrated yet.
- * Runtime probing is the first step toward embedding the Repentance+ WebAssembly port.
+ * Launcher for the locally-built Repentance+ runtime.
+ * The user imports a distribution built from their own game copy on a PC.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var installManager: GameInstallManager
     private lateinit var status: TextView
+    private lateinit var importButton: Button
+    private lateinit var launchButton: Button
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> uri?.let(::onGameFolderSelected) }
+
+    private val chooseRuntimeZip = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let(::importRuntime) }
 
     private val chooseMods = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -29,7 +35,7 @@ class MainActivity : AppCompatActivity() {
             persistReadPermission(it)
             getSharedPreferences("isaac_launcher", MODE_PRIVATE)
                 .edit().putString("mods_uri", it.toString()).apply()
-            Toast.makeText(this, "Mods folder saved.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Mods folder saved for a later integration step.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -59,19 +65,26 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 14)
         }
-        val gameButton = makeButton("SELECT GAME FOLDER") { chooseGame.launch(null) }
-        val modsButton = makeButton("SELECT MODS FOLDER (OPTIONAL)") { chooseMods.launch(null) }
-        val probeButton = makeButton("TEST ANDROID GAME RUNTIME") {
+        val gameButton = makeButton("SELECT ORIGINAL GAME FOLDER") { chooseGame.launch(null) }
+        importButton = makeButton("IMPORT BUILT GAME RUNTIME (.ZIP)") {
+            chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }
+        launchButton = makeButton("PLAY REPENTANCE+") {
+            startActivity(android.content.Intent(this, GameRuntimeActivity::class.java))
+        }
+        launchButton.isEnabled = false
+        val modsButton = makeButton("SELECT MODS FOLDER (LATER)") { chooseMods.launch(null) }
+        val probeButton = makeButton("TEST ANDROID WEBVIEW") {
             startActivity(android.content.Intent(this, RuntimeProbeActivity::class.java))
         }
         val note = TextView(this).apply {
-            text = "The launcher is working. The actual Repentance+ runtime is the current development target."
+            text = "Import a runtime ZIP built on a PC from your own game copy. The runtime stays on this device."
             textSize = 12f
             setTextColor(0xFFB8B1BE.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
-        listOf(heading, status, gameButton, modsButton, probeButton, note).forEach {
+        listOf(heading, status, gameButton, importButton, launchButton, modsButton, probeButton, note).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -90,10 +103,27 @@ class MainActivity : AppCompatActivity() {
         if (!installManager.looksLikeGameFolder(uri)) {
             Toast.makeText(
                 this,
-                "Folder saved. The current folder validator expects a Windows executable; this will need updating for the WebAssembly build pipeline.",
+                "Folder saved. The PC build pipeline needs the Windows game executable and resources folder.",
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    private fun importRuntime(uri: Uri) {
+        importButton.isEnabled = false
+        status.text = "Importing runtime ZIP…"
+        Thread {
+            val result = runCatching { GameRuntimeStore.importZip(this, uri) }
+            runOnUiThread {
+                importButton.isEnabled = true
+                result.onSuccess {
+                    Toast.makeText(this, "Game runtime imported.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(this, it.message ?: "Runtime import failed.", Toast.LENGTH_LONG).show()
+                }
+                refreshStatus()
+            }
+        }.start()
     }
 
     private fun persistReadPermission(uri: Uri) {
@@ -108,7 +138,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val uri = installManager.getGameFolder()
-        status.text = if (uri == null) "No game folder selected."
-        else "Game folder: " + (installManager.folderName(uri) ?: "selected")
+        val game = if (uri == null) "Original game folder: not selected"
+            else "Original game folder: " + (installManager.folderName(uri) ?: "selected")
+        val runtimeReady = GameRuntimeStore.isInstalled(this)
+        val runtime = if (runtimeReady) "Runtime: imported and ready"
+            else "Runtime: not imported"
+        status.text = "$game\n$runtime"
+        launchButton.isEnabled = runtimeReady
     }
 }
