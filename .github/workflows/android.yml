@@ -23,6 +23,8 @@ jobs:
           gradle-version: "8.7"
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
       - name: Upload APK
