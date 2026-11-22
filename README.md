@@ -1,19 +1,26 @@
-# Isaac Repentance Android — launcher prototype
+# Isaac Repentance Android — launcher and runtime research
 
-An experimental Android launcher project exploring a route toward running a user's own copy of **The Binding of Isaac: Repentance+**.
+An experimental Android launcher exploring whether a user's own copy of **The Binding of Isaac: Repentance+** can be run on Android.
 
 ## Current milestone
 
-- Android Studio project using Kotlin and Gradle.
-- Android app can select and remember a game folder and an optional mods folder.
-- GitHub Actions builds a debug APK and uploads it as a workflow artifact.
+- Kotlin Android launcher builds through GitHub Actions.
+- The app can select and remember the user's game folder and optional mods folder.
+- The app now displays device diagnostics: Android version, reported chipset, supported CPU ABIs, RAM, and reported Vulkan hardware features.
+- These diagnostics are used to assess runtime feasibility; they do not prove that the game or a compatibility layer will work.
 
-## Important: this is not a playable port yet
+## Runtime status
 
-The app currently **cannot launch the game**. Repentance+ is a Windows game; an ARM Android phone needs a compatible Windows runtime/translation layer and a verified way to start the game. That runtime has not been integrated or validated. Touch controls and Lua mod support are future work.
+**The game is not playable from this app yet.** Repentance+ is listed for Windows. A possible technical route is a Windows compatibility stack using Wine and x86-64 translation (such as the general approach used by Winlator), but this repository does not yet contain or integrate that runtime.
+
+The next engineering steps are to collect device diagnostics, choose a legally redistributable runtime integration strategy, and validate the game launch path on real hardware before enabling the Launch button.
+
+## Files and licensing
 
 This repository does not contain game binaries, game assets, Steam files, or third-party runtime binaries. Use only a game copy you are legally entitled to use. Do not upload proprietary game files here.
 
+Any future third-party runtime integration must preserve its own licence notices and redistribution requirements.
+
 ## Build
 
-Open the repository in Android Studio, or let the GitHub Actions workflow build it. A successful workflow run uploads `app-debug.apk` as an artifact.
+Open the repository in Android Studio, or use the GitHub Actions workflow. A successful workflow run uploads `app-debug.apk` as an artifact.
