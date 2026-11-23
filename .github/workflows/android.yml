@@ -12,6 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Set up Python for executable audit tool
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check executable audit tool
+        run: |
+          python -m py_compile tools/audit_isaac_exe.py
+          python tools/audit_isaac_exe.py --help
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
