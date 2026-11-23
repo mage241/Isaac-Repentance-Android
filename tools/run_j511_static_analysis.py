@@ -191,6 +191,20 @@ def main() -> int:
                     env, workspace,
                 )
 
+            lift_metadata_rc = 1
+            if imports_rc == 0:
+                lift_metadata_rc = run(
+                    "J511 conservative lift metadata",
+                    [
+                        args.python,
+                        str(Path(__file__).resolve().with_name("create_j511_lift_inputs.py")),
+                        "--report", str(out / "imports" / "j511-import-report.json"),
+                        "--upstream", str(upstream),
+                        "--out", str(out / "lift-inputs"),
+                    ],
+                    env, workspace,
+                )
+
             boot_rc = run(
                 "J511 boot tables",
                 [args.python, str(workspace / "scripts/recomp/host/boot_tables.py")],
@@ -228,6 +242,7 @@ def main() -> int:
                 "returnCodes": {
                     "peIndex": index_rc,
                     "importReport": imports_rc,
+                    "liftMetadata": lift_metadata_rc,
                     "bootTables": boot_rc,
                     "memoryImage": mem_rc,
                     "liftPatchAudit": patch_audit_rc,
@@ -247,7 +262,7 @@ def main() -> int:
             )
             print("\nSummary:")
             print(json.dumps(summary, indent=2))
-            required_codes = [index_rc, imports_rc, boot_rc, mem_rc]
+            required_codes = [index_rc, imports_rc, lift_metadata_rc, boot_rc, mem_rc]
             if patch_audit_rc is not None:
                 required_codes.append(patch_audit_rc)
             return 0 if all(code == 0 for code in required_codes) else 1
