@@ -175,6 +175,19 @@ def main() -> int:
                       file=sys.stderr)
                 index_rc = 1
 
+            imports_rc = 1
+            if index_rc == 0 and index_dst.is_file():
+                imports_rc = run(
+                    "J511 import reachability report",
+                    [
+                        args.python,
+                        str(Path(__file__).resolve().with_name("report_j511_imports.py")),
+                        "--index", str(index_dst),
+                        "--out", str(out / "imports" / "j511-import-report.json"),
+                    ],
+                    env, workspace,
+                )
+
             boot_rc = run(
                 "J511 boot tables",
                 [args.python, str(workspace / "scripts/recomp/host/boot_tables.py")],
@@ -192,6 +205,7 @@ def main() -> int:
                 "input": str(input_path),
                 "returnCodes": {
                     "peIndex": index_rc,
+                    "importReport": imports_rc,
                     "bootTables": boot_rc,
                     "memoryImage": mem_rc,
                 },
@@ -209,7 +223,7 @@ def main() -> int:
             )
             print("\nSummary:")
             print(json.dumps(summary, indent=2))
-            return 0 if all(code == 0 for code in (index_rc, boot_rc, mem_rc)) else 1
+            return 0 if all(code == 0 for code in (index_rc, imports_rc, boot_rc, mem_rc)) else 1
 
     except (OSError, ValueError, RuntimeError) as error:
         print(f"J511 static analysis: {error}", file=sys.stderr)
