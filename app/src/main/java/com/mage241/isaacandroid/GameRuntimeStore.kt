@@ -21,15 +21,19 @@ object GameRuntimeStore {
         "boot.mjs",
         "boot.wasm",
         "isaac.segs.bin",
-        "instance_index.json"
+        "instance_index.json",
+        "dist.json"
     )
 
     fun directory(context: Context) = File(context.filesDir, "game-runtime")
 
     fun isInstalled(context: Context): Boolean {
         val root = directory(context)
-        return requiredFiles.all { File(root, it).isFile }
+        return requiredFiles.all { File(root, it).isFile } && hasInstanceData(root)
     }
+
+    private fun hasInstanceData(root: File): Boolean =
+        File(root, "instance").let { it.isDirectory && it.list()?.isNotEmpty() == true }
 
     @Throws(Exception::class)
     fun importZip(context: Context, uri: Uri): File {
@@ -100,6 +104,9 @@ object GameRuntimeStore {
             val missing = requiredFiles.filterNot { File(candidate, it).isFile }
             if (missing.isNotEmpty()) {
                 throw IllegalArgumentException("The runtime ZIP is incomplete. Missing: " + missing.joinToString())
+            }
+            if (!hasInstanceData(candidate)) {
+                throw IllegalArgumentException("The runtime ZIP is incomplete: the instance/ game-data folder is missing or empty.")
             }
 
             val destination = directory(context)
