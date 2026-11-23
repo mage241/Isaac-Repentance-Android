@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
@@ -43,13 +44,41 @@ def build_report(db: sqlite3.Connection) -> dict:
             ):
                 thunk_calls[slot_va].append(int(src))
 
+    # Match only a MOV from an absolute IAT address into a general register.
+    # This records register-held import pointers without pretending that the
+    # subsequent indirect CALL was conclusively paired with that load.
+    absolute_mov = re.compile(
+        r"^\\s*[a-z][a-z0-9]*,\\s*(?:dword ptr\\s*)?\\[\\s*(0x[0-9a-fA-F]+)\\s*\\]\\s*$",
+        re.IGNORECASE,
+    )
+    reg_loads = defaultdict(list)
+    try:
+        for va, operands in db.execute("SELECT va, ops FROM insn WHERE mn='mov' ORDER BY va"):
+            match = absolute_mov.match(str(operands))
+            if match:
+                slot = int(match.group(1), 16)
+                if slot in imports:
+                    reg_loads[slot].append(int(va))
+    except sqlite3.OperationalError:
+        # Keep working with older PE-index schemas, but mark the evidence as
+        # unavailable rather than silently treating it as zero.
+        reg_loads_available = False
+    else:
+        reg_loads_available = True
+
     rows = []
     for slot, qualified in imports.items():
         dll, sep, symbol = qualified.partition("!")
         direct_sites = sorted(set(direct.get(slot, [])))
         thunk_sites = sorted(set(thunk_calls.get(slot, [])))
         thunk_entries = sorted(set(thunks.get(slot, [])))
+        register_load_sites = sorted(set(reg_loads.get(slot, [])))
         all_sites = sorted(set(direct_sites + thunk_sites))
+        status = (
+            "HAS_STATIC_CALL_EVIDENCE" if all_sites else
+            "REGISTER_HELD_LOAD_EVIDENCE" if register_load_sites else
+            "NO_DIRECT_OR_THUNK_CALL_EVIDENCE"
+        )
         rows.append({
             "iatSlotVa": f"0x{slot:08x}",
             "dll": dll,
@@ -57,11 +86,13 @@ def build_report(db: sqlite3.Connection) -> dict:
             "directCallSites": len(direct_sites),
             "thunkEntries": len(thunk_entries),
             "callsViaThunks": len(thunk_sites),
+            "registerHeldLoads": len(register_load_sites),
+            "registerHeldLoadVas": [f"0x{x:08x}" for x in register_load_sites],
             "observedCallSites": len(all_sites),
             "directCallSiteVas": [f"0x{x:08x}" for x in direct_sites],
             "thunkEntryVas": [f"0x{x:08x}" for x in thunk_entries],
             "thunkCallSiteVas": [f"0x{x:08x}" for x in thunk_sites],
-            "status": "HAS_STATIC_CALL_EVIDENCE" if all_sites else "NO_DIRECT_OR_THUNK_CALL_EVIDENCE",
+            "status": status,
             "shimVerdict": "UNCLASSIFIED",
             "callingConvention": "UNCLASSIFIED",
             "purgeBytes": None,
@@ -75,9 +106,11 @@ def build_report(db: sqlite3.Connection) -> dict:
         "importsWithStaticCallEvidence": with_sites,
         "importsWithoutDirectOrThunkEvidence": len(rows) - with_sites,
         "totalObservedCallSites": sum(row["observedCallSites"] for row in rows),
+        "totalRegisterHeldLoads": sum(row["registerHeldLoads"] for row in rows),
+        "registerHeldLoadEvidenceAvailable": reg_loads_available,
         "warning": (
             "No direct/thunk call evidence does not prove an import is unreachable. "
-            "Register-held function pointers and dynamically resolved imports are not classified here."
+            "Register-held loads are counted but not paired with later indirect calls; dynamically resolved imports are not classified here."
         ),
         "safety": (
             "Calling conventions, stack purge sizes, and shim verdicts are intentionally "
@@ -106,7 +139,7 @@ def main() -> int:
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         fields = [
             "iatSlotVa", "dll", "symbol", "directCallSites", "thunkEntries",
-            "callsViaThunks", "observedCallSites", "status", "shimVerdict",
+            "callsViaThunks", "registerHeldLoads", "observedCallSites", "status", "shimVerdict",
             "callingConvention", "purgeBytes",
         ]
         writer = csv.DictWriter(handle, fieldnames=fields)
