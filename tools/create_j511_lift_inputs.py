@@ -98,6 +98,80 @@ def generate(report: dict, shim_base: int) -> tuple[dict, dict]:
     return imports, shim_table
 
 
+def c_string(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def emit_stub_sources(shim_table: dict, output_dir: Path) -> list[Path]:
+    rows = shim_table["imports"]
+    generated = output_dir / "generated"
+    generated.mkdir(parents=True, exist_ok=True)
+
+    declarations = [
+        "/* Generated for J511 with every import deliberately UNIMPLEMENTED. */",
+        "#ifndef ISAAC_J511_SHIM_DECLS_H",
+        "#define ISAAC_J511_SHIM_DECLS_H",
+        '#include "isaac_host.h"',
+        "",
+    ]
+    for row in rows:
+        declarations.append(f"void {row['cident']}(CpuState *restrict cpu);")
+    declarations.extend(["", "#endif", ""])
+
+    table = [
+        "/* Generated for J511: conservative trap-only import table. */",
+        '#include "isaac_host.h"',
+        '#include "shim_decls.h"',
+        "",
+        "isaac_import isaac_imports[] = {",
+    ]
+    for row in rows:
+        table.append(
+            '  { "%s", "%s", 0x%08xu, 0x%08xu, %d, %d, ISAAC_V_UNIMPLEMENTED, %d, %s },'
+            % (
+                c_string(row["dll"]),
+                c_string(row["symbol"]),
+                row["iatSlotVa"],
+                row["shimVa"],
+                row["argBytes"],
+                row["isStdcall"],
+                row["callSites"],
+                row["cident"],
+            )
+        )
+    table.extend([
+        "};",
+        "const unsigned isaac_import_count = sizeof(isaac_imports) / sizeof(isaac_imports[0]);",
+        "",
+    ])
+
+    weak = [
+        "/* Generated J511 weak fallbacks: every import traps until reviewed and implemented. */",
+        '#include "isaac_host.h"',
+        '#include "shim_decls.h"',
+        "",
+    ]
+    for row in rows:
+        weak.extend([
+            f"__attribute__((weak)) void {row['cident']}(CpuState *restrict cpu) {{",
+            "    static const isaac_import *self;",
+            f"    if (!self) self = &isaac_imports[{row['index']}];",
+            "    isaac_trap(self, cpu);",
+            "}",
+            "",
+        ])
+
+    paths = [
+        generated / "shim_decls.h",
+        generated / "shim_table.c",
+        generated / "shim_weak.c",
+    ]
+    paths[0].write_text("\n".join(declarations), encoding="utf-8")
+    paths[1].write_text("\n".join(table), encoding="utf-8")
+    paths[2].write_text("\n".join(weak), encoding="utf-8")
+    return paths
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True, type=Path,
@@ -126,10 +200,14 @@ def main() -> int:
     shim_path = args.out / "shim-table.json"
     imports_path.write_text(json.dumps(imports, indent=2) + "\n", encoding="utf-8")
     shim_path.write_text(json.dumps(shim_table, indent=2) + "\n", encoding="utf-8")
+    generated_paths = emit_stub_sources(shim_table, args.out)
     print(f"J511 imports: {len(imports['symbols'])}")
     print("ABI/purge: UNKNOWN-PURGE for every import; no J460 verdicts copied.")
+    print("C shim layer: generated loud-trap stubs only; no import is implemented.")
     print(f"wrote {imports_path}")
     print(f"wrote {shim_path}")
+    for path in generated_paths:
+        print(f"wrote {path}")
     return 0
 
 
