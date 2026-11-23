@@ -17,7 +17,7 @@ UPSTREAM_J460_INPUT = {
     "size": 9_176_064,
     "sha256": "b4743967f3d31050f7b4222e42ac6beae6a0b7850b1f1adaac07ef7b94d01ec8",
 }
-VERSION_RE = re.compile(rb"(?<![0-9])1\\.9\\.7\\.\\d+(?:\\.J\\d+)?")
+VERSION_RE = re.compile(rb"(?<![0-9])1\.9\.7\.\d+(?:\.J\d+)?")
 
 
 def audit(path: Path) -> dict:
@@ -46,7 +46,7 @@ def audit(path: Path) -> dict:
         return report
 
     pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
-    if pe_offset + 24 > len(data) or data[pe_offset:pe_offset + 4] != b"PE\\0\\0":
+    if pe_offset + 24 > len(data) or data[pe_offset:pe_offset + 4] != b"PE\0\0":
         report["error"] = "Missing or invalid PE header."
         return report
 
@@ -75,7 +75,7 @@ def audit(path: Path) -> dict:
         if offset + 40 > len(data):
             report["error"] = "Section table exceeds file bounds."
             return report
-        name = data[offset:offset + 8].split(b"\\0", 1)[0].decode("ascii", "replace")
+        name = data[offset:offset + 8].split(b"\0", 1)[0].decode("ascii", "replace")
         virtual_size, rva, raw_size, raw_offset = struct.unpack_from(
             "<IIII", data, offset + 8
         )
