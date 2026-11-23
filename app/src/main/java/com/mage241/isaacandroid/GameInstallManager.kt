@@ -59,7 +59,7 @@ class GameInstallManager(context: Context) {
                 size += count
             }
         }
-        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return ExecutableInspection(
             fileName = executable.name ?: "isaac-ng.exe",
             sizeBytes = size,
