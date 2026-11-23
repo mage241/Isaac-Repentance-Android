@@ -78,6 +78,7 @@ class J511StaticAnalysisTests(unittest.TestCase):
         db.executescript(
             "CREATE TABLE imp (va INTEGER, name TEXT);"
             "CREATE TABLE xref (src INTEGER, dst INTEGER, kind TEXT);"
+            "CREATE TABLE insn (va INTEGER, mn TEXT, ops TEXT);"
         )
         db.executemany("INSERT INTO imp VALUES (?,?)", [
             (0x1000, "kernel32.dll!CreateFileA"),
@@ -89,6 +90,7 @@ class J511StaticAnalysisTests(unittest.TestCase):
             (0x4000, 0x3000, "call"),
             (0x5000, 0x3000, "call_slot"),
         ])
+        db.execute("INSERT INTO insn VALUES (?,?,?)", (0x6000, "mov", "eax, dword ptr [0x00001004]"))
         report = IMPORTS.build_report(db)
         db.close()
 
@@ -101,7 +103,8 @@ class J511StaticAnalysisTests(unittest.TestCase):
         self.assertEqual(create_file["callingConvention"], "UNCLASSIFIED")
         self.assertIsNone(create_file["purgeBytes"])
         self.assertEqual(message_box["observedCallSites"], 0)
-        self.assertEqual(message_box["status"], "NO_DIRECT_OR_THUNK_CALL_EVIDENCE")
+        self.assertEqual(message_box["registerHeldLoads"], 1)
+        self.assertEqual(message_box["status"], "REGISTER_HELD_LOAD_EVIDENCE")
 
 
 if __name__ == "__main__":
