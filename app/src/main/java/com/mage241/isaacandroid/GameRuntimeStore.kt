@@ -106,7 +106,7 @@ object GameRuntimeStore {
                     entries++
                     if (entries > MAX_ENTRIES) throw IllegalArgumentException("The ZIP contains too many files.")
 
-                    val rawName = entry.name.replace('\\\\', '/')
+                    val rawName = entry.name.replace('\\', '/')
                     if (rawName.startsWith("/") || rawName.contains(':') ||
                         rawName.split('/').any { it == ".." }) {
                         throw IllegalArgumentException("The ZIP contains an unsafe file path.")
