@@ -3,39 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Isaac Android Runtime Probe</title>
+<title>Isaac Android Runtime Check</title>
 <style>
-body{margin:0;padding:22px;background:#17151b;color:#eee6f1;font:16px system-ui}
-h1{color:#ffd477;font-size:22px} .item{padding:12px;margin:9px 0;background:#29242f;border-radius:9px}
-.ok{color:#8ee6a1}.bad{color:#ff9c9c}.unknown{color:#ffd477}
-small{color:#bdb4c5}
+:root{color-scheme:dark}body{margin:0;padding:20px;background:#17151b;color:#eee6f1;font:15px system-ui}
+h1{color:#ffd477;font-size:21px}.item{padding:12px;margin:9px 0;background:#29242f;border-radius:9px;overflow-wrap:anywhere}
+.ok{color:#8ee6a1}.bad{color:#ff9c9c}.unknown{color:#ffd477}small{color:#bdb4c5}
 </style>
 </head>
 <body>
-<h1>ANDROID RUNTIME CHECK</h1>
-<p>This checks the browser features needed by the Repentance+ WebAssembly port. It does not launch the game.</p>
+<h1>ANDROID ENGINE COMPATIBILITY</h1>
+<p>This checks the browser features needed to run the real Repentance+ WebAssembly engine. It does not contain or launch the game.</p>
 <div id="results"></div>
-<p><small>Send a screenshot of this screen. Include the Android System WebView version from Android Settings if possible.</small></p>
+<p><small>Send a screenshot of this page when testing. The results tell us whether this phone's Android WebView can host the engine.</small></p>
 <script>
 const out=document.getElementById('results');
-function row(name,ok,detail){
- const d=document.createElement('div'); d.className='item';
- const state=ok===true?'PASS':ok===false?'MISSING':'UNKNOWN';
- d.innerHTML='<strong>'+name+'</strong><br><span class="'+(ok===true?'ok':ok===false?'bad':'unknown')+'">'+state+'</span><br><small>'+detail+'</small>';
- out.appendChild(d);
+function row(name,state,detail){
+ const d=document.createElement('div');d.className='item';
+ const s=document.createElement('span');s.className=state===true?'ok':state===false?'bad':'unknown';
+ s.textContent=state===true?'PASS':state===false?'MISSING':'INFO';
+ const b=document.createElement('strong');b.textContent=name;
+ const small=document.createElement('small');small.textContent=detail;
+ d.append(b,document.createElement('br'),s,document.createElement('br'),small);out.append(d);
 }
 const wasm=typeof WebAssembly!=='undefined';
-row('WebAssembly',wasm,wasm?'WebAssembly API exists':'WebAssembly unavailable');
-const jspi=wasm && typeof WebAssembly.Suspending==='function' && typeof WebAssembly.promising==='function';
-row('WebAssembly JSPI',jspi,jspi?'Suspending and promising APIs are present':'JSPI APIs are not exposed by this WebView');
-let gl2=false;
-try{const c=document.createElement('canvas');gl2=!!c.getContext('webgl2');}catch(e){}
-row('WebGL 2',gl2,gl2?'WebGL 2 context created':'WebGL 2 context unavailable');
-const audio=!!(window.AudioContext||window.webkitAudioContext);
-row('WebAudio',audio,audio?'AudioContext API exists':'WebAudio unavailable');
-row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',typeof SharedArrayBuffer!=='undefined'?'SharedArrayBuffer exposed':'SharedArrayBuffer not exposed (not necessarily a blocker for this port)');
+row('Secure origin',window.isSecureContext===true, String(window.location.origin)+'; secure context: '+String(window.isSecureContext));
+row('WebAssembly API',wasm,wasm?'WebAssembly is available':'WebAssembly is unavailable');
+row('WebAssembly JSPI',wasm&&typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function',
+ 'Suspending: '+(wasm?typeof WebAssembly.Suspending:'unavailable')+'; promising: '+(wasm?typeof WebAssembly.promising:'unavailable'));
+row('WebAssembly compile',wasm&&WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0])),
+ 'Checks that this WebView can validate a minimal WASM module');
+(async()=>{
+ try{
+  const response=await fetch('/__probe__/probe.wasm',{cache:'no-store'});
+  const module=await WebAssembly.compileStreaming(response);
+  row('WASM streaming compile',!!module,'Fetched application/wasm from the same local HTTPS origin and compiled it');
+ }catch(e){row('WASM streaming compile',false,String(e));}
+})();
+let gl2=false,glInfo='WebGL 2 unavailable';
+try{const c=document.createElement('canvas');const gl=c.getContext('webgl2');gl2=!!gl;if(gl)glInfo='WebGL 2 context created; max texture '+gl.getParameter(gl.MAX_TEXTURE_SIZE); }catch(e){glInfo=String(e);}
+row('WebGL 2',gl2,glInfo);
+const Audio=window.AudioContext||window.webkitAudioContext;
+row('WebAudio',!!Audio,Audio?'AudioContext API available':'AudioContext API unavailable');
+row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',
+ typeof SharedArrayBuffer!=='undefined'?'Available':'Not exposed; recorded for diagnostics');
+row('Android WebView',null,new URLSearchParams(location.search).get('webview')||'version unavailable');
+row('Android version',null,(new URLSearchParams(location.search).get('android')||'unknown')+' (SDK '+(new URLSearchParams(location.search).get('sdk')||'?')+')');
 row('User agent',null,navigator.userAgent);
-row('Screen',null,screen.width+' × '+screen.height+'; DPR '+devicePixelRatio);
+row('Display',null,screen.width+' × '+screen.height+'; DPR '+devicePixelRatio);
 </script>
-</body>
-</html>
+</body></html>
