@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var runtimeStatus: TextView
     private lateinit var importButton: Button
     private lateinit var launchButton: Button
+    private var executableInspection: String? = null
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
         installManager = GameInstallManager(this)
         buildScreen()
         refreshStatus()
+        installManager.getGameFolder()?.let(::inspectGameFolder)
     }
 
     override fun onResume() {
@@ -155,12 +157,28 @@ class MainActivity : AppCompatActivity() {
     private fun onGameFolderSelected(uri: Uri) {
         persistReadPermission(uri)
         installManager.saveGameFolder(uri)
+        executableInspection = "Checking isaac-ng.exe fingerprint…"
         refreshStatus()
-        if (!installManager.looksLikeGameFolder(uri)) {
-            Toast.makeText(this, "Folder saved, but no Isaac executable was detected at its top level.", Toast.LENGTH_LONG).show()
-        } else {
-            Toast.makeText(this, "Game folder detected. EXE version still needs fingerprint verification.", Toast.LENGTH_LONG).show()
-        }
+        inspectGameFolder(uri)
+    }
+
+    private fun inspectGameFolder(uri: Uri) {
+        Thread {
+            val result = runCatching { installManager.inspectExecutable(uri) }
+            runOnUiThread {
+                executableInspection = result.fold(
+                    onSuccess = { info ->
+                        when {
+                            info == null -> "isaac-ng.exe not found in this folder."
+                            info.matchesKnownRuntimeInput -> "Exact known input matched (1.9.7.17.J460 target)."
+                            else -> "Not recognised by the current recompiler.\n${info.sizeBytes} bytes · SHA-256 ${info.sha256.take(16)}…\nThis does not identify the game version."
+                        }
+                    },
+                    onFailure = { "Could not inspect EXE: ${it.message ?: "read failed"}" }
+                )
+                refreshStatus()
+            }
+        }.start()
     }
 
     private fun importRuntime(uri: Uri) {
