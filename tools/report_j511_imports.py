@@ -12,8 +12,46 @@ import csv
 import json
 import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
+
+
+def stack_evidence(db: sqlite3.Connection, call_va: int) -> dict:
+    call = db.execute(
+        "SELECT size FROM insn WHERE va=? AND mn='call'", (call_va,)
+    ).fetchone()
+    if not call:
+        return {"callVa": f"0x{call_va:08x}", "pushCount": None, "addEspBytes": None}
+    call_size = int(call[0])
+    previous = db.execute(
+        "SELECT va, size, mn FROM insn WHERE va < ? ORDER BY va DESC LIMIT 16",
+        (call_va,),
+    ).fetchall()
+    expected = call_va
+    pushes = 0
+    for va, size, mnemonic in previous:
+        if int(va) + int(size) != expected or str(mnemonic).lower() != "push":
+            break
+        pushes += 1
+        expected = int(va)
+
+    next_insn = db.execute(
+        "SELECT mn, ops FROM insn WHERE va=?", (call_va + call_size,)
+    ).fetchone()
+    add_esp = None
+    if next_insn and str(next_insn[0]).lower() == "add":
+        match = re.match(
+            r"^\s*esp,\s*(0x[0-9a-fA-F]+|[0-9]+)\s*$",
+            str(next_insn[1]),
+            re.IGNORECASE,
+        )
+        if match:
+            add_esp = int(match.group(1), 0)
+    return {
+        "callVa": f"0x{call_va:08x}",
+        "pushCount": pushes,
+        "addEspBytes": add_esp,
+    }
 
 
 def build_report(db: sqlite3.Connection) -> dict:
@@ -74,6 +112,13 @@ def build_report(db: sqlite3.Connection) -> dict:
         thunk_entries = sorted(set(thunks.get(slot, [])))
         register_load_sites = sorted(set(reg_loads.get(slot, [])))
         all_sites = sorted(set(direct_sites + thunk_sites))
+        stack_rows = [stack_evidence(db, site) for site in all_sites]
+        push_hist = Counter(
+            str(row["pushCount"]) for row in stack_rows if row["pushCount"] is not None
+        )
+        cleanup_hist = Counter(
+            str(row["addEspBytes"]) for row in stack_rows if row["addEspBytes"] is not None
+        )
         status = (
             "HAS_STATIC_CALL_EVIDENCE" if all_sites else
             "REGISTER_HELD_LOAD_EVIDENCE" if register_load_sites else
@@ -89,6 +134,10 @@ def build_report(db: sqlite3.Connection) -> dict:
             "registerHeldLoads": len(register_load_sites),
             "registerHeldLoadVas": [f"0x{x:08x}" for x in register_load_sites],
             "observedCallSites": len(all_sites),
+            "pushCountHistogram": dict(push_hist),
+            "immediateAddEspHistogram": dict(cleanup_hist),
+            "callSitesWithImmediateAddEsp": sum(cleanup_hist.values()),
+            "stackEvidence": stack_rows,
             "directCallSiteVas": [f"0x{x:08x}" for x in direct_sites],
             "thunkEntryVas": [f"0x{x:08x}" for x in thunk_entries],
             "thunkCallSiteVas": [f"0x{x:08x}" for x in thunk_sites],
