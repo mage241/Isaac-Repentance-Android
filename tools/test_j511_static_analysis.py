@@ -1,16 +1,24 @@
-"""Unit tests for the isolated J511 static-analysis staging helper."""
+"""Unit tests for the J511 static-analysis staging and import reporting tools."""
 from __future__ import annotations
 
 import importlib.util
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
-MODULE_PATH = Path(__file__).with_name("run_j511_static_analysis.py")
-SPEC = importlib.util.spec_from_file_location("j511_static_analysis", MODULE_PATH)
-MODULE = importlib.util.module_from_spec(SPEC)
-assert SPEC and SPEC.loader
-SPEC.loader.exec_module(MODULE)
+
+def load_tool(filename: str, module_name: str):
+    path = Path(__file__).with_name(filename)
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module
+
+
+STAGING = load_tool("run_j511_static_analysis.py", "j511_static_analysis")
+IMPORTS = load_tool("report_j511_imports.py", "j511_imports")
 
 
 class J511StaticAnalysisTests(unittest.TestCase):
@@ -19,7 +27,7 @@ class J511StaticAnalysisTests(unittest.TestCase):
             exe = Path(temp) / "unknown.exe"
             exe.write_bytes(b"not a supported executable")
             with self.assertRaisesRegex(ValueError, "does not match either audited J511"):
-                MODULE.identify(exe)
+                STAGING.identify(exe)
 
     def test_workspace_adapts_only_copied_pe_readers(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -53,8 +61,7 @@ class J511StaticAnalysisTests(unittest.TestCase):
 
             original_decomp = (decomp / "pe.py").read_text(encoding="utf-8")
             original_host = (host / "pe.py").read_text(encoding="utf-8")
-
-            MODULE.prepare_workspace(upstream, workspace)
+            STAGING.prepare_workspace(upstream, workspace)
 
             staged_decomp = (workspace / "scripts/decomp/tools/pe.py").read_text(encoding="utf-8")
             staged_host = (workspace / "scripts/recomp/host/pe.py").read_text(encoding="utf-8")
@@ -65,6 +72,36 @@ class J511StaticAnalysisTests(unittest.TestCase):
             self.assertIn("ISAAC_CENSUS_DIR", staged_host)
             self.assertEqual(original_decomp, (decomp / "pe.py").read_text(encoding="utf-8"))
             self.assertEqual(original_host, (host / "pe.py").read_text(encoding="utf-8"))
+
+    def test_import_report_counts_direct_and_thunk_calls_without_guessing_abi(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript(
+            "CREATE TABLE imp (va INTEGER, name TEXT);"
+            "CREATE TABLE xref (src INTEGER, dst INTEGER, kind TEXT);"
+        )
+        db.executemany("INSERT INTO imp VALUES (?,?)", [
+            (0x1000, "kernel32.dll!CreateFileA"),
+            (0x1004, "user32.dll!MessageBoxA"),
+        ])
+        db.executemany("INSERT INTO xref VALUES (?,?,?)", [
+            (0x2000, 0x1000, "call_mem"),
+            (0x3000, 0x1000, "jmp_mem"),
+            (0x4000, 0x3000, "call"),
+            (0x5000, 0x3000, "call_slot"),
+        ])
+        report = IMPORTS.build_report(db)
+        db.close()
+
+        create_file = next(row for row in report["imports"] if row["symbol"] == "CreateFileA")
+        message_box = next(row for row in report["imports"] if row["symbol"] == "MessageBoxA")
+        self.assertEqual(create_file["directCallSites"], 1)
+        self.assertEqual(create_file["thunkEntries"], 1)
+        self.assertEqual(create_file["callsViaThunks"], 2)
+        self.assertEqual(create_file["observedCallSites"], 3)
+        self.assertEqual(create_file["callingConvention"], "UNCLASSIFIED")
+        self.assertIsNone(create_file["purgeBytes"])
+        self.assertEqual(message_box["observedCallSites"], 0)
+        self.assertEqual(message_box["status"], "NO_DIRECT_OR_THUNK_CALL_EVIDENCE")
 
 
 if __name__ == "__main__":
