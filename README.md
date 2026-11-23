@@ -1,26 +1,31 @@
-# Isaac Repentance Android — launcher and runtime research
+# Isaac Repentance Android
 
-An experimental Android launcher exploring whether a user's own copy of **The Binding of Isaac: Repentance+** can be run on Android.
+An experimental Android host for a locally built WebAssembly version of **The Binding of Isaac: Repentance+**. The goal is to run a compatible personal game build offline on Android; this repository does not distribute the game.
 
-## Current milestone
+## Current status
 
-- Kotlin Android launcher builds through GitHub Actions.
-- The app can select and remember the user's game folder and optional mods folder.
-- The app now displays device diagnostics: Android version, reported chipset, supported CPU ABIs, RAM, and reported Vulkan hardware features.
-- These diagnostics are used to assess runtime feasibility; they do not prove that the game or a compatibility layer will work.
+- Android launcher and local WebView runtime host are implemented.
+- Runtime ZIP import remains available for development builds.
+- A local Gradle option can bundle a private runtime distribution directly into a personalized APK, so that build does not need a separate runtime ZIP import.
+- The actual game runtime has **not** yet been built and verified on an Android device. Do not treat a successful APK build or runtime package validation as proof that gameplay works.
+- Mod support and performance optimization are later milestones, after a real game boot is verified.
 
-## Runtime status
+## Technical direction
 
-**The game is not playable from this app yet.** Repentance+ is listed for Windows. A possible technical route is a Windows compatibility stack using Wine and x86-64 translation (such as the general approach used by Winlator), but this repository does not yet contain or integrate that runtime.
-
-The next engineering steps are to collect device diagnostics, choose a legally redistributable runtime integration strategy, and validate the game launch path on real hardware before enabling the Launch button.
-
-## Files and licensing
-
-This repository does not contain game binaries, game assets, Steam files, or third-party runtime binaries. Use only a game copy you are legally entitled to use. Do not upload proprietary game files here.
-
-Any future third-party runtime integration must preserve its own licence notices and redistribution requirements.
+The current runtime lead is [The Browsing of Isaac](https://github.com/chiikabu/the-browsing-of-isaac). It recompiles game code to WebAssembly. Its own build documentation defines the exact compatible game input, version, and toolchain. This project does not bypass DRM or supply missing game files.
 
 ## Build
 
-Open the repository in Android Studio, or use the GitHub Actions workflow. A successful workflow run uploads `app-debug.apk` as an artifact.
+A normal GitHub Actions build creates the launcher-only development APK.
+
+To create a personal APK containing a locally generated runtime, first build and verify the upstream distribution, then run from this repository root:
+
+```sh
+gradle assembleDebug -PisaacRuntimeDir=/absolute/path/to/game-dist
+```
+
+The resulting APK is at `app/build/outputs/apk/debug/app-debug.apk`. The runtime directory is a private local build input and must not be committed or sent to CI. See [the runtime build guide](docs/ANDROID_RUNTIME_BUILD.md).
+
+## Files and licensing
+
+Use only game files you are entitled to use. Do not commit or upload proprietary game executables, assets, or generated game-derived runtime files. Follow the upstream project's GPL-3.0-or-later license and all applicable third-party notices.
