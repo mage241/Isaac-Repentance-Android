@@ -21,9 +21,17 @@ STAGING = load_tool("run_j511_static_analysis.py", "j511_static_analysis")
 IMPORTS = load_tool("report_j511_imports.py", "j511_imports")
 PATCH_AUDIT = load_tool("audit_j511_lift_patches.py", "j511_patch_audit")
 LIFT_INPUTS = load_tool("create_j511_lift_inputs.py", "j511_lift_inputs")
+LIFT_RUNNER = load_tool("run_j511_lift.py", "j511_lift_runner")
 
 
 class J511StaticAnalysisTests(unittest.TestCase):
+    def test_lift_runner_rejects_non_j511_executables(self):
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / "not-j511.exe"
+            exe.write_bytes(b"some unrelated executable bytes")
+            with self.assertRaisesRegex(ValueError, "does not match either audited J511"):
+                LIFT_RUNNER.identify_j511(exe)
+
     def test_unknown_executable_fingerprint_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             exe = Path(temp) / "unknown.exe"
