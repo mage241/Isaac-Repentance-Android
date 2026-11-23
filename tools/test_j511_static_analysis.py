@@ -152,7 +152,16 @@ WRAP_PATCHES = {0x00401020: "wrapper"}
             (0x4000, 0x3000, "call"),
             (0x5000, 0x3000, "call_slot"),
         ])
-        db.execute("INSERT INTO insn VALUES (?,?,?)", (0x6000, "mov", "eax, dword ptr [0x00001004]"))
+        db.executemany("INSERT INTO insn VALUES (?,?,?)", [
+            (0x1ffe, "push", "eax"),
+            (0x1fff, "push", "ebx"),
+            (0x2000, "call", "dword ptr [0x00001000]"),
+            (0x2005, "add", "esp, 8"),
+            (0x6000, "mov", "eax, dword ptr [0x00001004]"),
+        ])
+        db.execute("UPDATE insn SET size=1 WHERE va IN (0x1ffe,0x1fff)")
+        db.execute("UPDATE insn SET size=5 WHERE va=0x2000")
+        db.execute("UPDATE insn SET size=3 WHERE va=0x2005")
         report = IMPORTS.build_report(db)
         db.close()
 
@@ -162,6 +171,8 @@ WRAP_PATCHES = {0x00401020: "wrapper"}
         self.assertEqual(create_file["thunkEntries"], 1)
         self.assertEqual(create_file["callsViaThunks"], 2)
         self.assertEqual(create_file["observedCallSites"], 3)
+        self.assertEqual(create_file["stackEvidence"][0]["pushCount"], 2)
+        self.assertEqual(create_file["stackEvidence"][0]["addEspBytes"], 8)
         self.assertEqual(create_file["callingConvention"], "UNCLASSIFIED")
         self.assertIsNone(create_file["purgeBytes"])
         self.assertEqual(message_box["observedCallSites"], 0)
