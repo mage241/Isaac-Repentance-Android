@@ -235,6 +235,26 @@ def main() -> int:
                     patch_audit_rc = 1
                     print("Skipping lift-patch audit: J511 PE index was not generated.", file=sys.stderr)
 
+            host_audit_rc = None
+            if functions_path is not None:
+                if index_rc == 0 and index_dst.is_file() and mem_rc == 0:
+                    host_audit_rc = run(
+                        "J460 host address audit against J511",
+                        [
+                            args.python,
+                            str(Path(__file__).resolve().with_name("audit_j511_host_addresses.py")),
+                            "--upstream", str(upstream),
+                            "--functions", str(functions_path),
+                            "--index", str(index_dst),
+                            "--memimage", str(out / "host" / "memimage.json"),
+                            "--out", str(out / "host-address-audit.json"),
+                        ],
+                        env, workspace,
+                    )
+                else:
+                    host_audit_rc = 1
+                    print("Skipping host address audit: J511 index or memory image is missing.", file=sys.stderr)
+
             summary = {
                 "variant": variant,
                 "sha256": digest,
@@ -246,6 +266,7 @@ def main() -> int:
                     "bootTables": boot_rc,
                     "memoryImage": mem_rc,
                     "liftPatchAudit": patch_audit_rc,
+                    "hostAddressAudit": host_audit_rc,
                 },
                 "playableRuntime": False,
                 "notes": [
@@ -265,6 +286,8 @@ def main() -> int:
             required_codes = [index_rc, imports_rc, lift_metadata_rc, boot_rc, mem_rc]
             if patch_audit_rc is not None:
                 required_codes.append(patch_audit_rc)
+            if host_audit_rc is not None:
+                required_codes.append(host_audit_rc)
             return 0 if all(code == 0 for code in required_codes) else 1
 
     except (OSError, ValueError, RuntimeError) as error:
