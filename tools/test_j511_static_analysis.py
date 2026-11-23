@@ -19,6 +19,7 @@ def load_tool(filename: str, module_name: str):
 
 STAGING = load_tool("run_j511_static_analysis.py", "j511_static_analysis")
 IMPORTS = load_tool("report_j511_imports.py", "j511_imports")
+PATCH_AUDIT = load_tool("audit_j511_lift_patches.py", "j511_patch_audit")
 
 
 class J511StaticAnalysisTests(unittest.TestCase):
@@ -72,6 +73,27 @@ class J511StaticAnalysisTests(unittest.TestCase):
             self.assertIn("ISAAC_CENSUS_DIR", staged_host)
             self.assertEqual(original_decomp, (decomp / "pe.py").read_text(encoding="utf-8"))
             self.assertEqual(original_host, (host / "pe.py").read_text(encoding="utf-8"))
+
+    def test_j460_patch_anchors_are_audited_but_never_approved_automatically(self):
+        source = """
+PATCHES = {0x00401000: ("function patch", "replacement")}
+BLOCK_PATCHES = [("0x00401010", "old", "new")]
+WRAP_PATCHES = {0x00401020: "wrapper"}
+"""
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE insn (va INTEGER)")
+        db.executemany("INSERT INTO insn VALUES (?)", [
+            (0x00401000,), (0x00401010,), (0x00401020,),
+        ])
+        functions = [{"start": 0x00401000, "end": 0x00401100, "name": "sample"}]
+        report = PATCH_AUDIT.audit(source, functions, db)
+        db.close()
+
+        self.assertEqual(report["totalPatchAnchors"], 3)
+        self.assertFalse(report["globalApplyAllowed"])
+        self.assertEqual(report["patchesApplied"], 0)
+        self.assertTrue(all(not row["applyAllowed"] for row in report["anchors"]))
+        self.assertTrue(all(row["instructionExistsInJ511"] for row in report["anchors"]))
 
     def test_import_report_counts_direct_and_thunk_calls_without_guessing_abi(self):
         db = sqlite3.connect(":memory:")
