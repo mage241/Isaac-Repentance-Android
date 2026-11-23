@@ -12,7 +12,7 @@ The current `chiikabu/the-browsing-of-isaac` build pipeline is version-bound. It
 - SHA-256: `b4743967f3d31050f7b4222e42ac6beae6a0b7850b1f1adaac07ef7b94d01ec8`
 - A pristine Steamless-unpacked PE32 input with matching PE headers and section geometry.
 
-It then validates 20 measured patch spans and requires the prepared output to match a second canonical SHA-256. The upstream development notes identify the resulting game target as Repentance+ `1.9.7.17.J460`.
+It then validates 21 measured patch spans and requires the prepared output to match a second canonical SHA-256. The upstream development notes identify the resulting game target as Repentance+ `1.9.7.17.J460`.
 
 This is not a generic EXE importer. A file with a different size or hash cannot safely be made compatible by changing the expected size/hash constants. The addresses, PE layout, lifted functions, import tables, host shims, and version-specific patches all depend on the exact executable.
 
