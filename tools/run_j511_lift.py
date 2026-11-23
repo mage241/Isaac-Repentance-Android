@@ -22,12 +22,30 @@ import sys
 from pathlib import Path
 
 
+KNOWN_J511 = {
+    "A": ("d8014a5d998a02ce1da894e125caf61b233a871894a231b5597ec68c926785e", 9_347_072),
+    "B": ("024ed7300fbed8b65afa1fdd1e36f20b446ede65dcdda0c8375d0423aa9f078d", 9_537_032),
+}
+
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def identify_j511(path: Path) -> str:
+    digest = sha256(path)
+    size = path.stat().st_size
+    if not any(digest == expected and size == expected_size
+               for expected, expected_size in KNOWN_J511.values()):
+        raise ValueError(
+            "Input does not match either audited J511 executable: "
+            f"size={size}, sha256={digest}."
+        )
+    return digest
 
 
 def load_export(export_dir: Path, expected_hash: str) -> tuple[Path, Path, int]:
@@ -134,7 +152,7 @@ def main() -> int:
         split_va = int(args.split_va, 0)
         if split_va <= 0:
             raise ValueError("--split-va must be positive")
-        digest = sha256(exe)
+        digest = identify_j511(exe)
         functions, fragments, function_count = load_export(export_dir, digest)
         index, imports, shims = validate_analysis(analysis_dir, digest)
 
