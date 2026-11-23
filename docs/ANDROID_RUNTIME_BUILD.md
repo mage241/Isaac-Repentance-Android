@@ -1,50 +1,51 @@
-# Building a local Repentance+ runtime for Android
+# Building a private Repentance+ Android APK
 
-The Android app does **not** contain the game. Build the runtime from your own PC copy, then import the resulting ZIP into the app. Keep the game executable, archives, generated runtime and ZIP private; do not commit or upload them to this repository.
+The Android project does not provide the game or its assets. The actual WebAssembly runtime must first be built locally from a compatible game installation that the builder is entitled to use. Keep the executable, game archives, generated distribution, and personalized APK private. Never commit game-derived files or upload them to GitHub Actions.
 
-## What the Android app expects
+## Runtime source and build requirements
 
-The launcher imports a ZIP whose root contains the upstream shipping distribution, including:
+The current technical lead is [The Browsing of Isaac](https://github.com/chiikabu/the-browsing-of-isaac). Follow its current [development/build guide](https://github.com/chiikabu/the-browsing-of-isaac/blob/main/docs/DEVELOPING.md) and verify the required game version and input format against that project's own documentation before starting. This Android repository cannot manufacture missing game files or turn an incompatible executable into the required input.
 
-- `play.html`, `play.mjs`, `boot_web.mjs`
-- `boot.mjs`, `boot.wasm`, `isaac.segs.bin`
-- `instance_index.json` and the `instance/` game-data folder
-- `dist.json`
+The documented toolchain includes Python 3.11+ with `pypcode==3.3.3`, Node.js 20+ and npm, Emscripten, Ghidra with Java, and a C++20 `clang++`. The export/lift is a substantial local build. Use the upstream project's legitimate input requirements; this project does not provide instructions for bypassing DRM or access controls.
 
-The app stores the imported files in its private storage and serves them locally to Android WebView. The WebView host supports the upstream runtime's base64 synchronous reads and byte-window archive reads.
-
-## PC build requirements
-
-Use the upstream project's own instructions as the source of truth:
-[The Browsing of Isaac — Developing](https://github.com/chiikabu/the-browsing-of-isaac/blob/main/docs/DEVELOPING.md).
-
-The documented toolchain includes:
-
-- Your own Repentance+ installation and the exact supported Steamless-unpacked executable described by the upstream project.
-- Python 3.11+ with `pypcode==3.3.3`.
-- Node.js 20+ and npm.
-- Emscripten 6.0.5+.
-- Ghidra and its Java runtime (the documented export was made with Ghidra 12.1.4 / Java 21).
-- A C++20 `clang++`.
-
-The lift/export is a substantial local build. Generated game data stays on the PC; it is not built by Android CI.
-
-## Build output and Android import
-
-Follow the upstream "Build and run" sequence. Its shipping step creates `.scratch/game-dist` and verifies it with:
+The upstream shipping step produces `.scratch/game-dist`. Verify that directory with the upstream check command:
 
 ```sh
 python scripts/recomp/assets/ship.py check .scratch/game-dist
 ```
 
-Create a ZIP of the **contents** of `.scratch/game-dist` so `play.html` is at the ZIP root. Do not include the outer `game-dist` directory as an extra folder. Copy that ZIP to the Android device, open Isaac Android, choose **IMPORT BUILT GAME RUNTIME (.ZIP)**, select it, then tap **PLAY REPENTANCE+**.
+A complete distribution contains these root entries:
 
-The Android app currently checks the runtime's required entry files before enabling Play. A successful import only confirms that the package is structurally present; actual startup still needs device testing.
+- `play.html`, `play.mjs`, `boot_web.mjs`
+- `boot.mjs`, `boot.wasm`, `isaac.segs.bin`
+- `instance_index.json`, `dist.json`, and the `instance/` game-data directory
 
-## Android compatibility
+## Build a personalized APK with the runtime inside
 
-The upstream page requires WebAssembly JSPI, WebGL 2 and WebAudio. Use **TEST ANDROID WEBVIEW** in the app to inspect the device's browser support. If JSPI is missing, the runtime cannot boot in that WebView yet.
+The Android Gradle build now accepts a private local runtime directory. From the Android repository root, run:
+
+```sh
+gradle assembleDebug -PisaacRuntimeDir=/absolute/path/to/the-browsing-of-isaac/.scratch/game-dist
+```
+
+On Windows, use the equivalent absolute Windows path, for example:
+
+```powershell
+.\\gradlew.bat assembleDebug -PisaacRuntimeDir="C:\\path\\to\\the-browsing-of-isaac\\.scratch\\game-dist"
+```
+
+The build validates the required files and copies the distribution into generated Android assets under `game-runtime/`. The generated assets directory is under Gradle's `build/` folder and is ignored as build output; it is not committed to Git. The resulting APK is:
+
+`app/build/outputs/apk/debug/app-debug.apk`
+
+When this APK starts for the first time, it copies the bundled runtime into app-private storage. The runtime ZIP import button is hidden in this personalized build. A normal CI build without `-PisaacRuntimeDir` remains a launcher-only development build and does not contain game data.
+
+Bundling makes the APK much larger. The final package must still fit Android's APK/install size limits and the device must have enough free storage for both the APK and its extracted private runtime. If it does not, use the ZIP-import development path rather than trying to split or upload proprietary game data through CI.
+
+## Android compatibility and actual gameplay verification
+
+The runtime depends on WebAssembly JSPI, WebGL 2, and WebAudio. Use **TEST ANDROID WEBVIEW** on the target phone to inspect feature availability. A feature-presence check is not proof that the full game will boot. After a successful local build and install, verify startup, title screen, a complete run, audio, saves, and touch controls on the actual device.
 
 ## Licensing and privacy
 
-The upstream port's own code is GPL-3.0-or-later; consult its LICENSE before redistributing any derivative. The game itself and its assets remain the property of their respective rights holders. This project does not provide or redistribute them.
+The upstream port's own code is GPL-3.0-or-later; consult its LICENSE and preserve required notices for any derivative. The game and its assets remain the property of their rights holders. This repository does not provide or redistribute them.
