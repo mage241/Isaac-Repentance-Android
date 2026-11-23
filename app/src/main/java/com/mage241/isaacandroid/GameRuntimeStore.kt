@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 object GameRuntimeStore {
     private const val MAX_ENTRIES = 100_000
-    private const val MAX_UNPACKED_BYTES = 3L * 1024L * 1024L * 1024L
+    private const val MAX_UNPACKED_BYTES = 16L * 1024L * 1024L * 1024L
     private val requiredFiles = listOf(
         "play.html",
         "play.mjs",
@@ -127,7 +127,7 @@ object GameRuntimeStore {
                                 if (count < 0) break
                                 totalBytes += count
                                 if (totalBytes > MAX_UNPACKED_BYTES) {
-                                    throw IllegalArgumentException("The extracted runtime is larger than 3 GB.")
+                                    throw IllegalArgumentException("The extracted runtime is larger than the 16 GB safety limit.")
                                 }
                                 output.write(buffer, 0, count)
                             }
