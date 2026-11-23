@@ -22,9 +22,43 @@ IMPORTS = load_tool("report_j511_imports.py", "j511_imports")
 PATCH_AUDIT = load_tool("audit_j511_lift_patches.py", "j511_patch_audit")
 LIFT_INPUTS = load_tool("create_j511_lift_inputs.py", "j511_lift_inputs")
 LIFT_RUNNER = load_tool("run_j511_lift.py", "j511_lift_runner")
+HOST_AUDIT = load_tool("audit_j511_host_addresses.py", "j511_host_audit")
 
 
 class J511StaticAnalysisTests(unittest.TestCase):
+    def test_host_address_audit_classifies_j460_literals_against_j511(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source_dir = root / "upstream/scripts/recomp/host/src"
+            source_dir.mkdir(parents=True)
+            (source_dir / "host_fastpath.c").write_text(
+                "void f(void) { (void)0x00401000; (void)0x00401110; (void)0x00f99999; }\\n",
+                encoding="utf-8",
+            )
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE insn (va INTEGER)")
+            db.execute("INSERT INTO insn VALUES (?)", (0x00401000,))
+            memimage = {
+                "imageBase": 0x00400000,
+                "sizeOfImage": 0x00100000,
+                "placement": [
+                    {"name": ".text", "rva": 0x1000, "bytes": 0x1000, "zeroTail": 0}
+                ],
+            }
+            report = HOST_AUDIT.scan(
+                root / "upstream",
+                [{"start": 0x00401000, "end": 0x00401200, "name": "J511_Function"}],
+                db,
+                memimage,
+            )
+            db.close()
+
+            by_address = {row["address"]: row for row in report["occurrences"]}
+            self.assertEqual(by_address[0x00401000]["classification"], "exact-j511-instruction-start")
+            self.assertEqual(by_address[0x00401110]["classification"], "inside-j511-function")
+            self.assertEqual(by_address[0x00F99999]["classification"], "outside-j511-image-or-unmapped")
+            self.assertTrue(all(row["manualReviewRequired"] for row in report["occurrences"]))
+
     def test_lift_runner_rejects_non_j511_executables(self):
         with tempfile.TemporaryDirectory() as temp:
             exe = Path(temp) / "not-j511.exe"
