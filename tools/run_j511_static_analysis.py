@@ -126,6 +126,8 @@ def main() -> int:
                         help="directory for J511 analysis outputs")
     parser.add_argument("--python", default=sys.executable,
                         help="Python interpreter with capstone installed")
+    parser.add_argument("--functions", type=Path,
+                        help="optional J511 functions.jsonl from the Ghidra export; enables J460 lift-patch anchor audit")
     parser.add_argument("--dry-run", action="store_true",
                         help="validate inputs and temporary adaptations without running analysis")
     args = parser.parse_args()
@@ -137,6 +139,7 @@ def main() -> int:
         variant, digest = identify(input_path)
         if not (upstream / "scripts/decomp/tools/build-pe-index.py").is_file():
             raise ValueError("Upstream checkout is missing the PE index builder.")
+        functions_path = args.functions.resolve(strict=True) if args.functions else None
         if not shutil.which(args.python) and not Path(args.python).is_file():
             raise ValueError(f"Python interpreter not found: {args.python}")
 
@@ -199,6 +202,25 @@ def main() -> int:
                 env, workspace,
             )
 
+            patch_audit_rc = None
+            if functions_path is not None:
+                if index_rc == 0 and index_dst.is_file():
+                    patch_audit_rc = run(
+                        "J460 lift-patch anchor audit against J511",
+                        [
+                            args.python,
+                            str(Path(__file__).resolve().with_name("audit_j511_lift_patches.py")),
+                            "--upstream", str(upstream),
+                            "--functions", str(functions_path),
+                            "--index", str(index_dst),
+                            "--out", str(out / "lift-patch-audit.json"),
+                        ],
+                        env, workspace,
+                    )
+                else:
+                    patch_audit_rc = 1
+                    print("Skipping lift-patch audit: J511 PE index was not generated.", file=sys.stderr)
+
             summary = {
                 "variant": variant,
                 "sha256": digest,
@@ -208,12 +230,14 @@ def main() -> int:
                     "importReport": imports_rc,
                     "bootTables": boot_rc,
                     "memoryImage": mem_rc,
+                    "liftPatchAudit": patch_audit_rc,
                 },
                 "playableRuntime": False,
                 "notes": [
                     "PE index is newly generated from this J511 executable.",
                     "Boot-table extraction uses the upstream CRT startup heuristic; inspect its output and checks.",
                     "Import shim classifications are not generated here because upstream J460 address-based verdicts are not safe to reuse.",
+                    "If --functions is supplied, J460 lift-patch anchors are compared to J511 instructions/functions; none are approved for automatic application.",
                     "These artifacts do not constitute a playable runtime.",
                 ],
             }
@@ -223,7 +247,10 @@ def main() -> int:
             )
             print("\nSummary:")
             print(json.dumps(summary, indent=2))
-            return 0 if all(code == 0 for code in (index_rc, imports_rc, boot_rc, mem_rc)) else 1
+            required_codes = [index_rc, imports_rc, boot_rc, mem_rc]
+            if patch_audit_rc is not None:
+                required_codes.append(patch_audit_rc)
+            return 0 if all(code == 0 for code in required_codes) else 1
 
     except (OSError, ValueError, RuntimeError) as error:
         print(f"J511 static analysis: {error}", file=sys.stderr)
