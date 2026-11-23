@@ -98,6 +98,14 @@ class J511StaticAnalysisTests(unittest.TestCase):
         self.assertEqual(shims["imports"][1]["shimVa"], 0x33000010)
         self.assertTrue(all(row["convention"] == "unknown" for row in shims["imports"]))
 
+        with tempfile.TemporaryDirectory() as temp:
+            generated = LIFT_INPUTS.emit_stub_sources(shims, Path(temp))
+            self.assertEqual(len(generated), 3)
+            table_source = (Path(temp) / "generated" / "shim_table.c").read_text()
+            weak_source = (Path(temp) / "generated" / "shim_weak.c").read_text()
+            self.assertIn("ISAAC_V_UNIMPLEMENTED", table_source)
+            self.assertIn("isaac_trap(self, cpu);", weak_source)
+
     def test_j460_patch_anchors_are_audited_but_never_approved_automatically(self):
         source = """
 PATCHES = {0x00401000: ("function patch", "replacement")}
