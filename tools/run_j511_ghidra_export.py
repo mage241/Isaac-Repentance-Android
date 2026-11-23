@@ -59,7 +59,7 @@ def inspect_input(path: Path) -> tuple[str, dict]:
     if len(data) < 0x40 or data[:2] != b"MZ":
         raise ValueError("Input is not a valid MZ executable.")
     pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
-    if pe_offset + 24 > len(data) or data[pe_offset:pe_offset + 4] != b"PE\\0\\0":
+    if pe_offset + 24 > len(data) or data[pe_offset:pe_offset + 4] != b"PE\0\0":
         raise ValueError("Missing or invalid PE header.")
     coff = pe_offset + 4
     machine, section_count, timestamp, _, _, optional_size, _ = struct.unpack_from(
@@ -142,6 +142,12 @@ def main() -> int:
         node = shutil.which("node")
         if not node:
             raise ValueError("Node.js was not found on PATH. Install Node.js 20 or newer.")
+        node_version = subprocess.run(
+            [node, "--version"], capture_output=True, text=True, check=False
+        )
+        version_text = node_version.stdout.strip().lstrip("v").split(".")[0]
+        if node_version.returncode != 0 or not version_text.isdigit() or int(version_text) < 20:
+            raise ValueError("Node.js 20 or newer is required by the upstream recompiler.")
         ghidra = args.ghidra_home or (
             Path(os.environ["GHIDRA_HOME"]) if os.environ.get("GHIDRA_HOME") else None
         )
