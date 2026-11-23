@@ -6,6 +6,7 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
+import org.json.JSONObject
 
 /**
  * Stores a locally-built Repentance+ WebAssembly distribution.
@@ -21,14 +22,61 @@ object GameRuntimeStore {
         "boot.mjs",
         "boot.wasm",
         "isaac.segs.bin",
-        "instance_index.json"
+        "instance_index.json",
+        "dist.json"
     )
 
     fun directory(context: Context) = File(context.filesDir, "game-runtime")
 
     fun isInstalled(context: Context): Boolean {
         val root = directory(context)
-        return requiredFiles.all { File(root, it).isFile }
+        return requiredFiles.all { File(root, it).isFile } &&
+            runCatching { validateShippingManifest(root) }.isSuccess
+    }
+
+    /**
+     * dist.json is the authoritative file list produced by upstream ship.py.
+     * Checking every listed path and size prevents a partial ZIP from being
+     * marked playable just because a few bootstrap files happen to be present.
+     */
+    private fun validateShippingManifest(root: File) {
+        val manifest = try {
+            JSONObject(File(root, "dist.json").readText(Charsets.UTF_8))
+        } catch (error: Exception) {
+            throw IllegalArgumentException("The runtime has an unreadable dist.json manifest.", error)
+        }
+        val files = manifest.optJSONArray("files")
+            ?: throw IllegalArgumentException("The runtime manifest has no file list.")
+        if (files.length() == 0) {
+            throw IllegalArgumentException("The runtime manifest contains no files.")
+        }
+
+        val rootCanonical = root.canonicalFile
+        val rootPrefix = rootCanonical.path + File.separator
+        val seen = HashSet<String>()
+        var hasInstanceContent = false
+        for (index in 0 until files.length()) {
+            val entry = files.optJSONObject(index)
+                ?: throw IllegalArgumentException("The runtime manifest contains an invalid file entry.")
+            val relative = entry.optString("path", "")
+            val expectedSize = entry.optLong("size", -1L)
+            if (relative.isBlank() || relative.startsWith("/") || relative.contains('\\') ||
+                relative.contains(':') || relative.split('/').any { it == ".." } ||
+                expectedSize < 0L || !seen.add(relative)) {
+                throw IllegalArgumentException("The runtime manifest contains an unsafe or duplicate path.")
+            }
+            val file = File(rootCanonical, relative).canonicalFile
+            if (!file.path.startsWith(rootPrefix) || !file.isFile) {
+                throw IllegalArgumentException("The runtime build is missing: $relative")
+            }
+            if (file.length() != expectedSize) {
+                throw IllegalArgumentException("The runtime file is incomplete: $relative")
+            }
+            if (relative.startsWith("instance/")) hasInstanceContent = true
+        }
+        if (!hasInstanceContent || !File(root, "instance").isDirectory) {
+            throw IllegalArgumentException("The runtime build has no bundled game instance files.")
+        }
     }
 
     @Throws(Exception::class)
@@ -94,13 +142,14 @@ object GameRuntimeStore {
             } else {
                 temp.listFiles()?.filter { it.isDirectory && File(it, "play.html").isFile }?.singleOrNull()
             } ?: throw IllegalArgumentException(
-                "This ZIP is not a game runtime build. It must contain play.html, boot.wasm and the game files."
+                "This ZIP is not a complete upstream game runtime build. It must contain the shipping manifest and game instance."
             )
 
             val missing = requiredFiles.filterNot { File(candidate, it).isFile }
             if (missing.isNotEmpty()) {
                 throw IllegalArgumentException("The runtime ZIP is incomplete. Missing: " + missing.joinToString())
             }
+            validateShippingManifest(candidate)
 
             val destination = directory(context)
             val staging = File(context.filesDir, "game-runtime-ready")
