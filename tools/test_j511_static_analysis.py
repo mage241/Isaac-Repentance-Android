@@ -20,6 +20,7 @@ def load_tool(filename: str, module_name: str):
 STAGING = load_tool("run_j511_static_analysis.py", "j511_static_analysis")
 IMPORTS = load_tool("report_j511_imports.py", "j511_imports")
 PATCH_AUDIT = load_tool("audit_j511_lift_patches.py", "j511_patch_audit")
+LIFT_INPUTS = load_tool("create_j511_lift_inputs.py", "j511_lift_inputs")
 
 
 class J511StaticAnalysisTests(unittest.TestCase):
@@ -73,6 +74,29 @@ class J511StaticAnalysisTests(unittest.TestCase):
             self.assertIn("ISAAC_CENSUS_DIR", staged_host)
             self.assertEqual(original_decomp, (decomp / "pe.py").read_text(encoding="utf-8"))
             self.assertEqual(original_host, (host / "pe.py").read_text(encoding="utf-8"))
+
+    def test_lift_metadata_keeps_every_unmeasured_import_unknown(self):
+        report = {
+            "imports": [
+                {
+                    "iatSlotVa": "0x00402000", "dll": "kernel32.dll",
+                    "symbol": "CreateFileA", "observedCallSites": 4,
+                },
+                {
+                    "iatSlotVa": "0x00402004", "dll": "user32.dll",
+                    "symbol": "MessageBoxA", "observedCallSites": 0,
+                },
+            ]
+        }
+        imports, shims = LIFT_INPUTS.generate(report, 0x33000000)
+
+        self.assertEqual(len(imports["symbols"]), 2)
+        self.assertEqual(shims["imports"][0]["symbol"], "CreateFileA")
+        self.assertEqual(shims["imports"][0]["shimVa"], 0x33000000)
+        self.assertEqual(shims["imports"][0]["argBytes"], 0xFFFF)
+        self.assertEqual(shims["imports"][0]["verdict"], "UNIMPLEMENTED")
+        self.assertEqual(shims["imports"][1]["shimVa"], 0x33000010)
+        self.assertTrue(all(row["convention"] == "unknown" for row in shims["imports"]))
 
     def test_j460_patch_anchors_are_audited_but_never_approved_automatically(self):
         source = """
