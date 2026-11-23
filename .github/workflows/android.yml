@@ -18,11 +18,12 @@ jobs:
           python-version: "3.12"
       - name: Check J511 export runner
         run: |
-          python -m py_compile tools/run_j511_ghidra_export.py tools/run_j511_static_analysis.py tools/report_j511_imports.py tools/audit_j511_lift_patches.py tools/test_j511_static_analysis.py
+          python -m py_compile tools/run_j511_ghidra_export.py tools/run_j511_static_analysis.py tools/report_j511_imports.py tools/audit_j511_lift_patches.py tools/create_j511_lift_inputs.py tools/test_j511_static_analysis.py
           python tools/run_j511_ghidra_export.py --help >/dev/null
           python tools/run_j511_static_analysis.py --help >/dev/null
           python tools/report_j511_imports.py --help >/dev/null
           python tools/audit_j511_lift_patches.py --help >/dev/null
+          python tools/create_j511_lift_inputs.py --help >/dev/null
           python -m unittest tools/test_j511_static_analysis.py
       - name: Set up JDK 17
         uses: actions/setup-java@v4
