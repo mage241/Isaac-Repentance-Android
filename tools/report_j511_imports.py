@@ -48,7 +48,7 @@ def build_report(db: sqlite3.Connection) -> dict:
     # This records register-held import pointers without pretending that the
     # subsequent indirect CALL was conclusively paired with that load.
     absolute_mov = re.compile(
-        r"^\\s*[a-z][a-z0-9]*,\\s*(?:dword ptr\\s*)?\\[\\s*(0x[0-9a-fA-F]+)\\s*\\]\\s*$",
+        r"^\s*[a-z][a-z0-9]*,\s*(?:dword ptr\s*)?\[\s*(0x[0-9a-fA-F]+)\s*\]\s*$",
         re.IGNORECASE,
     )
     reg_loads = defaultdict(list)
