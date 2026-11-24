@@ -93,7 +93,7 @@ class MainActivity : AppCompatActivity() {
         importButton = makeButton("IMPORT RUNTIME (.ZIP)") {
             chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
         }
-        launchButton = makeButton("▶   PLAY REPENTANCE+") {
+        launchButton = makeButton("▶   PLAY REPENTANCE+  ·  NATIVE ENGINE IN DEVELOPMENT") {
             startActivity(android.content.Intent(this, GameRuntimeActivity::class.java))
         }
         launchButton.isEnabled = false
@@ -261,13 +261,8 @@ class MainActivity : AppCompatActivity() {
         val uri = installManager.getGameFolder()
         val game = if (uri == null) "Original game folder: not selected"
             else "Original game folder: " + (installManager.folderName(uri) ?: "selected")
-        val runtimeReady = GameRuntimeStore.isInstalled(this)
-        val runtime = if (runtimeReady) "Runtime: imported and ready"
-            else "Runtime: not imported"
-        val backend = WinlatorBackend.inspect(this)
-        val backendStatus = if (backend.ready) backend.summary
-            else backend.summary + "\nMissing: " + backend.missing.joinToString(", ")
-        status.text = "$game\n$runtime\n$backendStatus\n${NativeRuntime.initialize()}\n${DeviceRuntimeCapabilities.summary(this)}"
-        launchButton.isEnabled = runtimeReady
+        status.text = "$game\nNative engine: not linked\n${NativeRuntime.initialize()}\n${DeviceRuntimeCapabilities.summary(this)}"
+        // This launcher must not route users into the legacy WebView runtime.
+        launchButton.isEnabled = false
     }
 }
