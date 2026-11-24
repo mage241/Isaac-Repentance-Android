@@ -12,6 +12,7 @@ object WinlatorBackend {
     private const val ROOTFS_DIR = "winlator-rootfs"
     private const val BOX64_PATH = "usr/local/bin/box64"
     private const val WINE_PATH = "opt/wine/bin/wine"
+    private const val WINE64_PATH = "opt/wine/bin/wine64"
     private const val WINE_I386_DIR = "opt/wine/lib/wine/i386-windows"
     private const val WINE_X64_DIR = "opt/wine/lib/wine/x86_64-windows"
     private const val GUEST_LIB_DIR = "lib/x86_64-linux-gnu"
@@ -29,6 +30,7 @@ object WinlatorBackend {
 
         val box64 = File(root, BOX64_PATH)
         val wine = File(root, WINE_PATH)
+        val wine64 = File(root, WINE64_PATH)
         val i386 = File(root, WINE_I386_DIR)
         val x64 = File(root, WINE_X64_DIR)
         val guestLibs = File(root, GUEST_LIB_DIR)
@@ -39,9 +41,13 @@ object WinlatorBackend {
             if (elfMachine(box64) != ELF_AARCH64) missing += "$BOX64_PATH (expected AArch64 ELF)"
         }
         if (!wine.isFile) missing += WINE_PATH
+        val wineLoader = if (wine64.isFile) wine64 else wine
+        if (!wineLoader.isFile) missing += WINE64_PATH
         else {
-            if (!wine.canExecute()) missing += "$WINE_PATH (not executable)"
-            if (elfMachine(wine) != ELF_X86_64) missing += "$WINE_PATH (expected x86_64 ELF)"
+            if (!wineLoader.canExecute()) missing += "${wineLoader.relativeTo(root).path} (not executable)"
+            if (elfMachine(wineLoader) != ELF_X86_64) {
+                missing += "${wineLoader.relativeTo(root).path} (expected x86_64 ELF)"
+            }
         }
         if (!i386.isDirectory || i386.list()?.isEmpty() != false) {
             missing += "$WINE_I386_DIR (32-bit Windows modules)"
