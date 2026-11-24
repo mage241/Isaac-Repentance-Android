@@ -86,7 +86,7 @@ def patch_host_boot_text(source: str) -> str:
     ):
         if source.count(line) != 1:
             raise ValueError("host_boot.c TLS hard-code did not match the audited upstream source.")
-        source = source.replace(line + "\\n", "", 1)
+        source = source.replace(line + "\n", "", 1)
     source = source.replace(
         "* 0x00c71628 as the _tls_index cell.",
         "* the _tls_index cell.",
