@@ -6,6 +6,10 @@ The Android project does not provide the game or its assets. The actual WebAssem
 
 The current technical lead is [The Browsing of Isaac](https://github.com/chiikabu/the-browsing-of-isaac). Follow its current [development/build guide](https://github.com/chiikabu/the-browsing-of-isaac/blob/main/docs/DEVELOPING.md) and verify the required game version and input format against that project's own documentation before starting. This Android repository cannot manufacture missing game files or turn an incompatible executable into the required input.
 
+**Version blocker:** the upstream input-preparation script currently accepts only its exact Repentance+ **1.9.7.17.J460** executable (pristine Steamless-unpacked SHA-256: `b4743967f3d31050f7b4222e42ac6beae6a0b7850b1f1adaac07ef7b94d01ec8`; 9,176,064 bytes). It explicitly rejects other versions. The J511 executable currently present in the connected game folder is not a valid input. Do not rename it or try to force it through the J460 pipeline: that would invalidate the generated code and memory layout.
+
+The upstream project documents a playable browser build with touch controls, Lua mods, saves, and a REPENTOGON-compatible Lua layer. The Android host still needs its own integration and real-device validation; upstream browser success is not proof that this Android APK already runs the game.
+
 The documented toolchain includes Python 3.11+ with `pypcode==3.3.3`, Node.js 20+ and npm, Emscripten, Ghidra with Java, and a C++20 `clang++`. The export/lift is a substantial local build. Use the upstream project's legitimate input requirements; this project does not provide instructions for bypassing DRM or access controls.
 
 The upstream shipping step produces `.scratch/game-dist`. Verify that directory with the upstream check command:
