@@ -26,16 +26,11 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
     private lateinit var installManager: GameInstallManager
     private lateinit var status: TextView
-    private lateinit var importButton: Button
     private lateinit var launchButton: Button
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> uri?.let(::onGameFolderSelected) }
-
-    private val chooseRuntimeZip = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let(::importRuntime) }
 
     private val chooseMods = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -90,19 +85,13 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(0xE82B241F.toInt(), 0xFF9A7952.toInt())
         }
         val gameButton = makeButton("CHOOSE GAME FOLDER") { chooseGame.launch(null) }
-        importButton = makeButton("IMPORT LEGACY WEB RUNTIME (.ZIP)") {
-            chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
-        }
         launchButton = makeButton("▶   PLAY REPENTANCE+  ·  NATIVE ENGINE IN DEVELOPMENT") {
-            startActivity(android.content.Intent(this, GameRuntimeActivity::class.java))
+            Toast.makeText(this, "The native J511 engine is not ready yet.", Toast.LENGTH_LONG).show()
         }
         launchButton.isEnabled = false
         val modsButton = makeButton("CHOOSE MODS FOLDER  ·  SOON") { chooseMods.launch(null) }
-        val probeButton = makeButton("DEVICE TEST / DIAGNOSTICS") {
-            startActivity(android.content.Intent(this, RuntimeProbeActivity::class.java))
-        }
         val note = TextView(this).apply {
-            text = "Bring your own game files. Runtime support is still under construction."
+            text = "Native J511 engine is under development. The game will not launch until the engine is complete."
             textSize = 11f
             typeface = Typeface.create("serif", Typeface.ITALIC)
             setTextColor(0xFFC2B39C.toInt())
@@ -114,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(status, matchWrap().apply {
             bottomMargin = dp(13); leftMargin = dp(18); rightMargin = dp(18)
         })
-        listOf(gameButton, importButton, launchButton, modsButton, probeButton).forEachIndexed { index, button ->
+        listOf(gameButton, launchButton, modsButton).forEachIndexed { index, button ->
             content.addView(button, matchWrap().apply {
                 leftMargin = dp(36); rightMargin = dp(36)
                 bottomMargin = dp(if (index == 2) 15 else 8)
@@ -226,23 +215,6 @@ class MainActivity : AppCompatActivity() {
                 .getOrElse { "Executable inspection failed: " + (it.message ?: "unknown error") }
             runOnUiThread {
                 Toast.makeText(this, report, Toast.LENGTH_LONG).show()
-                refreshStatus()
-            }
-        }.start()
-    }
-
-    private fun importRuntime(uri: Uri) {
-        importButton.isEnabled = false
-        status.text = "Importing runtime ZIP…"
-        Thread {
-            val result = runCatching { GameRuntimeStore.importZip(this, uri) }
-            runOnUiThread {
-                importButton.isEnabled = true
-                result.onSuccess {
-                    Toast.makeText(this, "Game runtime imported.", Toast.LENGTH_LONG).show()
-                }.onFailure {
-                    Toast.makeText(this, it.message ?: "Runtime import failed.", Toast.LENGTH_LONG).show()
-                }
                 refreshStatus()
             }
         }.start()
