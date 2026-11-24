@@ -43,7 +43,9 @@ def verify_j511(exe: Path) -> str:
     return digest
 
 
-def validate_host_address_audit(report: dict, allow_unreviewed: bool = False) -> int:
+def validate_host_address_audit(report: dict, expected_sha256: str, allow_unreviewed: bool = False) -> int:
+    if str(report.get("executableSha256", "")).lower() != expected_sha256.lower():
+        raise ValueError("J511 host-address audit does not match the selected executable.")
     occurrences = report.get("occurrences", [])
     if not isinstance(occurrences, list):
         raise ValueError("J511 host-address audit has an invalid occurrences list.")
@@ -205,7 +207,7 @@ def prepare(args) -> tuple[Path, Path]:
     if not address_audit_path.is_file():
         raise FileNotFoundError("J511 host-address audit is missing; rerun static analysis with --functions.")
     address_audit = json.loads(address_audit_path.read_text(encoding="utf-8"))
-    validate_host_address_audit(address_audit, args.allow_unreviewed_host_addresses)
+    validate_host_address_audit(address_audit, digest, args.allow_unreviewed_host_addresses)
     if int(str(config["shim_base"]), 0) != int(str(shims["shimBase"]), 0):
         raise ValueError("J511 boot config and import shim table use different shim bases.")
     if int(config["iat_slots"]) != len(imports.get("symbols", [])) or len(imports["symbols"]) != len(shims.get("imports", [])):
