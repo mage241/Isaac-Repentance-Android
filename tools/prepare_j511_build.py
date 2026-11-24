@@ -86,11 +86,13 @@ def patch_host_boot_text(source: str) -> str:
     return source
 
 
-def patch_pe_text(source: str) -> str:
+def patch_pe_text(source: str, upstream: Path) -> str:
+    old_root = "REPO_ROOT = Path(__file__).resolve().parents[3]"
     old_out = 'OUT_DIR = REPO_ROOT / "output" / "recomp" / "host"'
     old_census = 'CENSUS_DIR = REPO_ROOT / "output" / "recomp" / "census"'
-    if source.count(old_out) != 1 or source.count(old_census) != 1:
-        raise ValueError("Upstream host/pe.py output paths did not match the audited source shape.")
+    if source.count(old_root) != 1 or source.count(old_out) != 1 or source.count(old_census) != 1:
+        raise ValueError("Upstream host/pe.py path constants did not match the audited source shape.")
+    source = source.replace(old_root, f"REPO_ROOT = Path({str(upstream)!r})", 1)
     source = source.replace(old_out, 'OUT_DIR = REPO_ROOT / "output" / "j511" / "host-build"')
     source = source.replace(old_census, 'CENSUS_DIR = REPO_ROOT / "output" / "j511" / "census"')
     return source
@@ -171,7 +173,7 @@ def prepare(args) -> tuple[Path, Path]:
     boot = overlay / "src/host_boot.c"
     boot.write_text(patch_host_boot_text(boot.read_text(encoding="utf-8")), encoding="utf-8")
     pe = overlay / "pe.py"
-    pe.write_text(patch_pe_text(pe.read_text(encoding="utf-8")), encoding="utf-8")
+    pe.write_text(patch_pe_text(pe.read_text(encoding="utf-8"), upstream), encoding="utf-8")
     for name in GENERATED:
         shutil.copy2(generated_dir / name, overlay / "generated" / name)
 
@@ -180,7 +182,7 @@ def prepare(args) -> tuple[Path, Path]:
     scan_roots = [overlay / "src", overlay / "include", overlay / "generated", lift]
     for root in scan_roots:
         for file in root.rglob("*"):
-            if file.is_file() and file.suffix in (".c", ".h"):
+            if file.is_file() and file.suffix in (".c", ".h") and file != header:
                 data = file.read_text(encoding="utf-8", errors="replace")
                 for macro in UNMAPPED_LAYOUT_MACROS:
                     if re.search(r"\b" + macro + r"\b", data):
