@@ -174,6 +174,7 @@ def prepare(args) -> tuple[Path, Path]:
     if shims.get("warning") is None or any(row.get("verdict") != "UNIMPLEMENTED" or row.get("argBytes") != 0xFFFF for row in shims["imports"]):
         raise ValueError("Only conservative UNKNOWN-PURGE J511 trap shims are accepted.")
 
+    out.mkdir(parents=True, exist_ok=True)
     host_source = upstream / "scripts/recomp/host"
     if not (host_source / "include/isaac_host.h").is_file() or not (upstream / "scripts/recomp/lift/build_boot.py").is_file():
         raise FileNotFoundError("Upstream host or build_boot.py checkout is incomplete.")
