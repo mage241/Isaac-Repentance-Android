@@ -96,20 +96,52 @@ def validate_analysis(analysis_dir: Path, digest: str) -> tuple[Path, Path, Path
     return index, imports, shims
 
 
-def make_start_file(functions_path: Path, destination: Path) -> int:
-    starts = []
+def make_start_file(functions_path: Path, destination: Path, upstream: Path, exe: Path) -> tuple[int, int]:
+    """Union Ghidra function entries with absolute code pointers from PE relocations.
+
+    The upstream start-list generator pins its input to J460. Reuse its
+    read-only PE/code-pointer implementation directly for J511 instead.
+    """
+    ghidra_starts = set()
     with functions_path.open(encoding="utf-8") as handle:
         for line in handle:
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("inText"):
-                starts.append(int(str(row["va"]), 16))
-    starts = sorted(set(starts))
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text("".join(f"0x{va:08x}\n" for va in starts), encoding="utf-8")
-    return len(starts)
+            if row.get("inText") and not row.get("external"):
+                ghidra_starts.add(int(str(row["va"]), 16))
 
+    lift_tools = upstream / "scripts" / "recomp" / "lift"
+    if not (lift_tools / "codeptrs.py").is_file() or not (lift_tools / "pe.py").is_file():
+        raise ValueError("Upstream code-pointer scanner or PE32 reader is missing.")
+    sys.path.insert(0, str(lift_tools))
+    try:
+        from pe import PE32  # type: ignore
+        from codeptrs import code_pointers  # type: ignore
+        pe = PE32(str(exe))
+        pointers = code_pointers(pe)
+    finally:
+        sys.path.pop(0)
+
+    pointer_targets = {
+        int(target)
+        for slots in pointers.values()
+        for _slot, target in slots
+    }
+    starts = sorted(ghidra_starts | pointer_targets)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text("".join(f"0x{va:08x}\\n" for va in starts), encoding="utf-8")
+    provenance = {
+        "schemaVersion": 1,
+        "executableSha256": sha256(exe),
+        "ghidraUniqueStarts": len(ghidra_starts),
+        "dataCodePointerTargets": len(pointer_targets),
+        "overlap": len(ghidra_starts & pointer_targets),
+        "unionStarts": len(starts),
+        "warning": "Relocation-backed code pointers are useful lift targets, but are not proof every target is a function entry.",
+    }
+    destination.with_suffix(".json").write_text(json.dumps(provenance, indent=2) + "\\n", encoding="utf-8")
+    return len(starts), len(pointer_targets)
 
 def make_continuations(index: Path, destination: Path) -> int:
     with sqlite3.connect(f"{index.as_uri()}?mode=ro", uri=True) as db:
@@ -168,7 +200,7 @@ def main() -> int:
             shutil.rmtree(out)
         out.mkdir(parents=True, exist_ok=True)
         starts_file = out / ".j511-function-starts.txt"
-        start_count = make_start_file(functions, starts_file)
+        start_count, pointer_count = make_start_file(functions, starts_file, upstream, exe)
         continuations = out / ".j511-call-continuations.txt"
         continuation_count = make_continuations(index, continuations)
 
@@ -191,7 +223,8 @@ def main() -> int:
 
         print(f"J511 SHA-256: {digest}")
         print(f"Ghidra in-text functions: {function_count}")
-        print(f"Functions queued: {start_count}")
+        print(f"Functions queued (Ghidra + data code pointers): {start_count}")
+        print(f"Data code-pointer targets included: {pointer_count}")
         print(f"J511 call continuations for re-entry: {continuation_count}")
         print("Every imported call is routed through UNKNOWN-PURGE trap metadata.")
         print("No J460 lift patches will be applied.")
