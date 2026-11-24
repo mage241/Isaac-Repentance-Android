@@ -1,6 +1,7 @@
 package com.mage241.isaacandroid
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -31,6 +32,10 @@ class MainActivity : AppCompatActivity() {
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> uri?.let(::onGameFolderSelected) }
+
+    private val chooseRuntimeZip = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let(::importRuntime) }
 
     private val chooseMods = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -85,13 +90,15 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(0xE82B241F.toInt(), 0xFF9A7952.toInt())
         }
         val gameButton = makeButton("CHOOSE GAME FOLDER") { chooseGame.launch(null) }
-        launchButton = makeButton("▶   PLAY REPENTANCE+  ·  NATIVE ENGINE IN DEVELOPMENT") {
-            Toast.makeText(this, "The native J511 engine is not ready yet.", Toast.LENGTH_LONG).show()
+        val runtimeButton = makeButton("IMPORT BUILT GAME RUNTIME (.ZIP)") {
+            chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
         }
-        launchButton.isEnabled = false
+        launchButton = makeButton("▶   PLAY REPENTANCE+") {
+            startActivity(Intent(this, GameRuntimeActivity::class.java))
+        }
         val modsButton = makeButton("CHOOSE MODS FOLDER  ·  SOON") { chooseMods.launch(null) }
         val note = TextView(this).apply {
-            text = "Native J511 engine is under development. The game will not launch until the engine is complete."
+            text = "Import a locally built J511 runtime package, then launch it here. The game files stay on this device."
             textSize = 11f
             typeface = Typeface.create("serif", Typeface.ITALIC)
             setTextColor(0xFFC2B39C.toInt())
@@ -103,10 +110,10 @@ class MainActivity : AppCompatActivity() {
         content.addView(status, matchWrap().apply {
             bottomMargin = dp(13); leftMargin = dp(18); rightMargin = dp(18)
         })
-        listOf(gameButton, launchButton, modsButton).forEachIndexed { index, button ->
+        listOf(gameButton, runtimeButton, launchButton, modsButton).forEachIndexed { index, button ->
             content.addView(button, matchWrap().apply {
                 leftMargin = dp(36); rightMargin = dp(36)
-                bottomMargin = dp(if (index == 2) 15 else 8)
+                bottomMargin = dp(if (index == 3) 15 else 8)
             })
         }
         content.addView(note, matchWrap())
@@ -206,6 +213,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun importRuntime(uri: Uri) {
+        persistReadPermission(uri)
+        status.text = "Importing runtime package…"
+        launchButton.isEnabled = false
+        Thread {
+            val result = runCatching { GameRuntimeStore.importZip(this, uri) }
+            runOnUiThread {
+                result.onSuccess {
+                    Toast.makeText(this, "Runtime package imported.", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Runtime import failed: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                }
+                refreshStatus()
+            }
+        }.start()
+    }
+
     private fun onGameFolderSelected(uri: Uri) {
         persistReadPermission(uri)
         installManager.saveGameFolder(uri)
@@ -234,8 +258,8 @@ class MainActivity : AppCompatActivity() {
         val uri = installManager.getGameFolder()
         val game = if (uri == null) "Original game folder: not selected"
             else "Original game folder: " + (installManager.folderName(uri) ?: "selected")
-        status.text = "$game\nNative engine: not linked\n${NativeRuntime.initialize()}\n${DeviceRuntimeCapabilities.summary(this)}"
-        // This launcher must not route users into the legacy WebView runtime.
-        launchButton.isEnabled = false
+        val runtime = if (GameRuntimeStore.isInstalled(this)) "Runtime package: installed" else "Runtime package: not installed"
+        status.text = "$game\n$runtime\n${NativeRuntime.initialize()}\n${DeviceRuntimeCapabilities.summary(this)}"
+        launchButton.isEnabled = GameRuntimeStore.isInstalled(this)
     }
 }
