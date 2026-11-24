@@ -277,7 +277,7 @@ def main() -> int:
                 host_audit["executableSha256"] = digest
                 host_audit["variant"] = variant
                 host_audit_path.write_text(
-                    json.dumps(host_audit, indent=2) + "\\n", encoding="utf-8"
+                    json.dumps(host_audit, indent=2) + "\n", encoding="utf-8"
                 )
 
             summary = {
