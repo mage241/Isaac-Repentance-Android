@@ -1,0 +1,101 @@
+# Native Android Runtime — Architecture Foundation
+
+## Goal
+
+Run the user's own legally obtained copy of The Binding of Isaac: Repentance+ on Android. The Android app must execute the original game logic; a visual remake or mock launcher is not an acceptable substitute.
+
+This document starts a native-runtime investigation. It is not a claim that a working engine exists.
+
+## Current baseline
+
+The current Android app is a Kotlin launcher plus a WebView host for a separately built WebAssembly distribution. It can import and serve that distribution locally, but it does not execute the Windows game executable itself.
+
+The audited Repentance+ J511 executables supplied for analysis are 32-bit x86 PE files (IMAGE_FILE_MACHINE_I386). Android phones generally run ARM64, so directly loading the EXE as an Android library is not possible. A CPU/OS compatibility strategy or a substantial reimplementation is required.
+
+## Non-negotiable requirements
+
+- Execute original Repentance+ game logic, not a substitute game.
+- Use game files supplied by the player from a copy they are entitled to use.
+- Keep executables, proprietary archives, generated game-derived code, and runtime game assets out of this repository.
+- Keep the Android launcher and its existing file-selection/storage work where useful.
+- Do not claim compatibility until a real J511 build boots and is tested on the target phone.
+- Treat ordinary Lua mods and native/EXE extensions as separate compatibility targets.
+
+## Runtime layers
+
+The native runtime is divided into independently testable layers:
+
+1. **Executable and ABI layer**
+   - Parse and validate the J511 PE image and its sections/import table.
+   - Establish the exact x86 instruction-set, calling-convention, exception, thread, and memory requirements used by the executable.
+   - Decide whether to use a legally compatible existing translation component or implement a narrowly scoped x86 execution backend.
+   - Never assume that an ARM64 Android process can load a 32-bit Windows PE directly.
+
+2. **Windows API compatibility layer**
+   - Implement only the Win32 APIs actually required by the game, behind explicit interfaces.
+   - Track every imported function as implemented, stubbed, or unsupported.
+   - A stub must fail visibly when called; it must not silently pretend success.
+
+3. **Game platform layer**
+   - Window/surface lifecycle and graphics context.
+   - Audio device and mixing.
+   - Keyboard, touch, and controller input.
+   - File paths, save data, configuration, timing, threads, and synchronization.
+
+4. **Game integration layer**
+   - Load the player's game archives and loose files using the game's expected layout.
+   - Preserve the game's own Lua/mod loading behavior where possible.
+   - Keep native extensions such as REPENTOGON out of the initial compatibility promise until separately investigated.
+
+5. **Android application layer**
+   - Kotlin owns permissions, Storage Access Framework access, lifecycle, install validation, and user-facing diagnostics.
+   - Native C/C++ owns the low-level runtime boundary.
+   - JNI is a narrow, versioned interface rather than a bridge for every game call.
+
+## First engineering milestones
+
+### N0 — Establish the executable contract
+- Record J511 executable fingerprints and PE geometry from the existing audit.
+- Produce a machine-readable inventory of sections, imports, relocations, and relevant runtime assumptions.
+- Compare both known J511 executable variants; do not assume they are interchangeable.
+- Identify the minimum API and instruction coverage needed for a controlled startup experiment.
+
+### N1 — Prove the execution backend
+- Evaluate candidate x86-on-ARM approaches against Android's Bionic environment, 32-bit x86 support, threading, signals/exceptions, and graphics/audio integration.
+- Build a tiny, original test program (not game code) that exercises the required CPU, memory, import-call, thread, and exception behavior.
+- Run it on the target Android device and capture logs and performance.
+- Select an approach only after the proof passes. If no candidate fits, document the requirements for a custom interpreter/recompiler before writing a large engine.
+
+### N2 — Build the native host
+- Add a CMake-based Android native library and a small JNI lifecycle API.
+- Add structured logging, capability reporting, and deterministic shutdown/restart.
+- Keep the host initially independent of proprietary game files.
+
+### N3 — Implement required platform APIs
+- Implement and test the Win32/API subset discovered in N0.
+- Add graphics, audio, input, filesystem, timing, and threading backends incrementally.
+- Maintain a test matrix for each API and fail clearly on unsupported calls.
+
+### N4 — First real-game boot
+- Load the player's J511 executable and data locally.
+- Reach a reproducible boot milestone with logs and crash diagnostics.
+- Do not mark the game playable until the title screen and a real gameplay session work on-device.
+
+### N5 — Compatibility and performance
+- Validate saves, audio, controls, transitions, and longer sessions.
+- Profile CPU, GPU, memory, thermal behavior, and battery use on the target phone.
+- Add Lua mod loading only after the unmodded game is stable.
+
+## Architecture decision rules
+
+- Prefer reuse of compatible, properly licensed open-source CPU/OS components over reimplementing an entire x86 processor and Windows environment.
+- Reuse does not mean blindly embedding a desktop Linux distribution or a Windows emulator. Android-specific process, filesystem, graphics, audio, and lifecycle constraints must be proven.
+- If a candidate depends on a separate Linux userspace, treat packaging, storage size, startup time, and device performance as explicit engineering risks.
+- Do not choose a backend based on a successful APK build alone. The proof must execute a small x86 test workload on the actual Android device.
+- Keep the existing WebAssembly work isolated as a fallback/research branch; it is not the architecture for this native route.
+
+## Current status
+
+**N0 planning started. N1 not yet proven. No native game runtime has been built.**
+
+The next code change should be a minimal Android NDK/CMake host scaffold with logging and a JNI smoke test, followed by the execution-backend proof. This provides a real native foundation without pretending the game can already run.
