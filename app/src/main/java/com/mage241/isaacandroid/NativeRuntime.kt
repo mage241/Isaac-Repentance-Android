@@ -1,11 +1,14 @@
 package com.mage241.isaacandroid
 
 /**
- * Small, versioned boundary to the native runtime host.
+ * Versioned JNI boundary to the native Android host.
  *
- * This is only a JNI/CMake smoke test. It does not execute Windows or x86 game code.
+ * API 1 currently provides host lifecycle and diagnostics only. It does not
+ * execute Windows PE files, x86 instructions, or Repentance+ game code.
  */
 object NativeRuntime {
+    const val EXPECTED_API_VERSION = 1
+
     private val loadError: String?
 
     init {
@@ -17,7 +20,26 @@ object NativeRuntime {
         }
     }
 
+    private external fun nativeApiVersion(): Int
+    private external fun nativeInitialize(): String
+    private external fun nativeShutdown()
     private external fun nativeStatus(): String
+
+    fun initialize(): String = loadError?.let { "Native host unavailable: $it" }
+        ?: runCatching {
+            val version = nativeApiVersion()
+            if (version != EXPECTED_API_VERSION) {
+                "Native host API mismatch: expected $EXPECTED_API_VERSION, got $version"
+            } else {
+                nativeInitialize()
+            }
+        }.getOrElse {
+            "Native host error: ${it.message ?: "unknown error"}"
+        }
+
+    fun shutdown() {
+        if (loadError == null) runCatching { nativeShutdown() }
+    }
 
     fun status(): String = loadError?.let { "Native host unavailable: $it" }
         ?: runCatching { nativeStatus() }.getOrElse {
