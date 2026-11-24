@@ -75,6 +75,71 @@ def load_export(export_dir: Path, expected_hash: str) -> tuple[Path, Path, int]:
     return functions_path, fragments_path, len(starts)
 
 
+def _c_ident(dll: str, symbol: str) -> str:
+    stem = dll.lower()
+    for suffix in (".dll", "-l1-1-0", ".drv"):
+        stem = stem.replace(suffix, "")
+    stem = "".join(char if char.isalnum() else "_" for char in stem)
+    name = "".join(char if char.isalnum() or char == "_" else "_" for char in symbol)
+    return f"imp_{stem}__{name}"
+
+
+def validate_import_metadata(imports_path: Path, shims_path: Path) -> int:
+    """Reject stale or mismatched IAT/shim sidecars before generating lifted C."""
+    imports_data = json.loads(imports_path.read_text(encoding="utf-8"))
+    shims_data = json.loads(shims_path.read_text(encoding="utf-8"))
+    symbols = imports_data.get("symbols")
+    rows = shims_data.get("imports")
+    if not isinstance(symbols, list) or not isinstance(rows, list):
+        raise ValueError("J511 imports.json or shim-table.json has an invalid schema.")
+    if len(symbols) != len(rows):
+        raise ValueError(
+            f"J511 import/shim count mismatch: {len(symbols)} imports, {len(rows)} shims."
+        )
+    try:
+        shim_base = int(str(shims_data["shimBase"]), 0)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("J511 shim table is missing a valid shimBase.") from error
+
+    by_slot = {}
+    for row in rows:
+        try:
+            slot = int(str(row["iatSlotVa"]), 0)
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("J511 shim row has an invalid IAT slot.") from error
+        if slot in by_slot:
+            raise ValueError(f"Duplicate J511 shim IAT slot: 0x{slot:08x}.")
+        by_slot[slot] = row
+
+    seen_slots = set()
+    for symbol in symbols:
+        try:
+            slot = int(str(symbol["iatVa"]), 0)
+            dll, name = str(symbol["dll"]), str(symbol["symbol"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("J511 import symbol is missing its DLL, name, or IAT VA.") from error
+        if slot in seen_slots:
+            raise ValueError(f"Duplicate J511 import IAT slot: 0x{slot:08x}.")
+        seen_slots.add(slot)
+        row = by_slot.get(slot)
+        if row is None:
+            raise ValueError(f"No J511 shim exists for IAT slot 0x{slot:08x}.")
+        expected_name = _c_ident(dll, name)
+        if row.get("cident") != expected_name or row.get("dll") != dll or row.get("symbol") != name:
+            raise ValueError(f"J511 import/shim identity mismatch at IAT slot 0x{slot:08x}.")
+        index = row.get("index")
+        if not isinstance(index, int) or index < 0 or row.get("shimVa") != shim_base + index * 16:
+            raise ValueError(f"J511 shim address/index mismatch at IAT slot 0x{slot:08x}.")
+        if row.get("argBytes") != 0xFFFF or row.get("verdict") != "UNIMPLEMENTED":
+            raise ValueError(
+                "This runner only accepts conservative UNKNOWN-PURGE/UNIMPLEMENTED "
+                "J511 shim metadata; refusing guessed ABI values."
+            )
+    if seen_slots != set(by_slot):
+        raise ValueError("J511 shim table contains entries absent from imports.json.")
+    return len(symbols)
+
+
 def validate_analysis(analysis_dir: Path, digest: str) -> tuple[Path, Path, Path]:
     index = analysis_dir / "decomp" / digest[:12] / "index" / "pe-index.sqlite"
     imports = analysis_dir / "lift-inputs" / "imports.json"
@@ -86,13 +151,8 @@ def validate_analysis(analysis_dir: Path, digest: str) -> tuple[Path, Path, Path
         meta = dict(db.execute("SELECT key, value FROM meta"))
     if meta.get("sha256", "").lower() != digest:
         raise ValueError("PE index SHA-256 does not match the selected J511 executable.")
-    shim_data = json.loads(shims.read_text(encoding="utf-8"))
-    for row in shim_data.get("imports", []):
-        if row.get("argBytes") != 0xFFFF or row.get("verdict") != "UNIMPLEMENTED":
-            raise ValueError(
-                "This runner only accepts conservative UNKNOWN-PURGE/UNIMPLEMENTED "
-                "J511 shim metadata; refusing guessed ABI values."
-            )
+    import_count = validate_import_metadata(imports, shims)
+    print(f"Validated {import_count} J511 IAT entries against their UNKNOWN-PURGE shim tokens.")
     return index, imports, shims
 
 
