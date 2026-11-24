@@ -164,6 +164,16 @@ def prepare(args) -> tuple[Path, Path]:
             raise FileNotFoundError(f"Required J511 build input is missing: {p}")
     if not list(lift.glob("lifted_*.c")):
         raise ValueError(f"No lifted_*.c files found in {lift}; run run_j511_lift.py first.")
+    lift_summary_path = lift / "summary.json"
+    lift_provenance_path = lift / ".j511-function-starts.json"
+    if not lift_summary_path.is_file() or not lift_provenance_path.is_file():
+        raise FileNotFoundError("J511 lift summary/provenance is missing; run run_j511_lift.py to completion.")
+    lift_summary = json.loads(lift_summary_path.read_text(encoding="utf-8"))
+    lift_provenance = json.loads(lift_provenance_path.read_text(encoding="utf-8"))
+    if int(lift_summary.get("failed", 0)) != 0:
+        raise ValueError("J511 lift summary reports failed functions; refusing to link.")
+    if str(lift_provenance.get("executableSha256", "")).lower() != digest:
+        raise ValueError("J511 lifted C provenance does not match the selected executable.")
 
     config = json.loads(config_json.read_text(encoding="utf-8"))
     imports = json.loads(imports_path.read_text(encoding="utf-8"))
