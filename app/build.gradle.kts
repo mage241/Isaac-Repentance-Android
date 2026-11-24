@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.mage241.isaacandroid"
     compileSdk = 34
+    ndkVersion = "26.1.10909125"
     defaultConfig {
         applicationId = "com.mage241.isaacandroid"
         minSdk = 26
