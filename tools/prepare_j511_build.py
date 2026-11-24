@@ -43,6 +43,23 @@ def verify_j511(exe: Path) -> str:
     return digest
 
 
+def validate_host_address_audit(report: dict, allow_unreviewed: bool = False) -> int:
+    occurrences = report.get("occurrences", [])
+    if not isinstance(occurrences, list):
+        raise ValueError("J511 host-address audit has an invalid occurrences list.")
+    if occurrences and not allow_unreviewed:
+        counts = {}
+        for row in occurrences:
+            key = row.get("classification", "unclassified")
+            counts[key] = counts.get(key, 0) + 1
+        raise ValueError(
+            "Upstream host code still contains J460-era guest address literals requiring manual J511 review: "
+            + json.dumps(counts, sort_keys=True)
+            + ". Refusing to link; use --allow-unreviewed-host-addresses only for a non-playable diagnostic link."
+        )
+    return len(occurrences)
+
+
 def patch_host_header_text(source: str) -> str:
     start_token = "#define ISAAC_IMAGE_BASE"
     end_token = "#define ISAAC_HOST_BASE_VA"
@@ -188,17 +205,7 @@ def prepare(args) -> tuple[Path, Path]:
     if not address_audit_path.is_file():
         raise FileNotFoundError("J511 host-address audit is missing; rerun static analysis with --functions.")
     address_audit = json.loads(address_audit_path.read_text(encoding="utf-8"))
-    unresolved_addresses = address_audit.get("occurrences", [])
-    if unresolved_addresses and not args.allow_unreviewed_host_addresses:
-        counts = {}
-        for row in unresolved_addresses:
-            key = row.get("classification", "unclassified")
-            counts[key] = counts.get(key, 0) + 1
-        raise ValueError(
-            "Upstream host code still contains J460-era guest address literals requiring manual J511 review: "
-            + json.dumps(counts, sort_keys=True)
-            + ". Refusing to link; use --allow-unreviewed-host-addresses only for a non-playable diagnostic link."
-        )
+    validate_host_address_audit(address_audit, args.allow_unreviewed_host_addresses)
     if int(str(config["shim_base"]), 0) != int(str(shims["shimBase"]), 0):
         raise ValueError("J511 boot config and import shim table use different shim bases.")
     if int(config["iat_slots"]) != len(imports.get("symbols", [])) or len(imports["symbols"]) != len(shims.get("imports", [])):
