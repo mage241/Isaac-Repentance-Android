@@ -130,7 +130,7 @@ def make_start_file(functions_path: Path, destination: Path, upstream: Path, exe
     }
     starts = sorted(ghidra_starts | pointer_targets)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text("".join(f"0x{va:08x}\\n" for va in starts), encoding="utf-8")
+    destination.write_text("".join(f"0x{va:08x}\n" for va in starts), encoding="utf-8")
     provenance = {
         "schemaVersion": 1,
         "executableSha256": sha256(exe),
@@ -140,7 +140,7 @@ def make_start_file(functions_path: Path, destination: Path, upstream: Path, exe
         "unionStarts": len(starts),
         "warning": "Relocation-backed code pointers are useful lift targets, but are not proof every target is a function entry.",
     }
-    destination.with_suffix(".json").write_text(json.dumps(provenance, indent=2) + "\\n", encoding="utf-8")
+    destination.with_suffix(".json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     return len(starts), len(pointer_targets)
 
 def make_continuations(index: Path, destination: Path) -> int:
