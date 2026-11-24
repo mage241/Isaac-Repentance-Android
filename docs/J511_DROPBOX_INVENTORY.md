@@ -12,6 +12,7 @@ The user's `isaac-ng.exe` was previously fingerprinted as:
 - SHA-256: `d8014a5d998a02ce1da894e125caf61b233a871894a231b5597ec68c926785e1`
 - PE machine: i386 / PE32
 - Version marker: Repentance+ 1.9.7.19.J511
+- Dropbox metadata content hash: `b4a743a6340fe3f8794588b53a531c6602f0b5a1af8dd39202d620089964db0a` (Dropbox content-hash format; **not** a SHA-256 substitute)
 
 Those binary facts are carried forward from the earlier analysis; they were not recomputed from Dropbox in this inspection. The current version-history reference lists J511 as the 2026-11-21 patch, newer than J460 (2026-04-20).
 
