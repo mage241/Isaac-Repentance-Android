@@ -90,7 +90,7 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(0xE82B241F.toInt(), 0xFF9A7952.toInt())
         }
         val gameButton = makeButton("CHOOSE GAME FOLDER") { chooseGame.launch(null) }
-        importButton = makeButton("IMPORT RUNTIME (.ZIP)") {
+        importButton = makeButton("IMPORT LEGACY WEB RUNTIME (.ZIP)") {
             chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
         }
         launchButton = makeButton("▶   PLAY REPENTANCE+  ·  NATIVE ENGINE IN DEVELOPMENT") {
@@ -221,13 +221,14 @@ class MainActivity : AppCompatActivity() {
         persistReadPermission(uri)
         installManager.saveGameFolder(uri)
         refreshStatus()
-        if (!installManager.looksLikeGameFolder(uri)) {
-            Toast.makeText(
-                this,
-                "Folder saved. The PC build pipeline needs the Windows game executable and resources folder.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        Thread {
+            val report = runCatching { installManager.inspectJ511Executable(uri) }
+                .getOrElse { "Executable inspection failed: " + (it.message ?: "unknown error") }
+            runOnUiThread {
+                Toast.makeText(this, report, Toast.LENGTH_LONG).show()
+                refreshStatus()
+            }
+        }.start()
     }
 
     private fun importRuntime(uri: Uri) {
