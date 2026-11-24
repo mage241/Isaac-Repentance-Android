@@ -299,7 +299,7 @@ def main() -> int:
                     "PE index is newly generated from this J511 executable.",
                     "Boot-table extraction uses the upstream CRT startup heuristic; inspect its output and checks.",
                     "Import shim classifications are not generated here because upstream J460 address-based verdicts are not safe to reuse.",
-                    "J511 boot config derives image, heap, stack, TLS, CRT initializer and IAT layout from this executable; it is not yet wired into the upstream host build.",
+                    "J511 boot config derives image, heap, stack, TLS, CRT initializer and IAT layout; a separate isolated host-overlay tool wires these values into initial linker scaffolding.",
                     "If --functions is supplied, J460 lift-patch anchors are compared to J511 instructions/functions; none are approved for automatic application.",
                     "These artifacts do not constitute a playable runtime.",
                 ],
