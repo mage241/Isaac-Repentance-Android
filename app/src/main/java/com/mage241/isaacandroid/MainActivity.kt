@@ -20,8 +20,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Launcher for the locally-built Repentance+ runtime.
- * The user imports a distribution built from their own game copy on a PC.
+ * Launcher for the native Android Repentance+ port.
+ * The user selects their own J511 game installation; native game execution is not linked yet.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var installManager: GameInstallManager
