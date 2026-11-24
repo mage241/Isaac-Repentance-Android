@@ -24,6 +24,7 @@ function row(name,ok,detail){
  d.innerHTML='<strong>'+name+'</strong><br><span class="'+(ok===true?'ok':ok===false?'bad':'unknown')+'">'+state+'</span><br><small>'+detail+'</small>';
  out.appendChild(d);
 }
+row('Secure context',window.isSecureContext===true,window.isSecureContext?'HTTPS local origin is treated as secure':'The runtime origin is not a secure context');
 const wasm=typeof WebAssembly!=='undefined';
 row('WebAssembly',wasm,wasm?'WebAssembly API exists':'WebAssembly unavailable');
 const jspi=wasm && typeof WebAssembly.Suspending==='function' && typeof WebAssembly.promising==='function';
@@ -35,6 +36,7 @@ const audio=!!(window.AudioContext||window.webkitAudioContext);
 row('WebAudio',audio,audio?'AudioContext API exists':'WebAudio unavailable');
 row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',typeof SharedArrayBuffer!=='undefined'?'SharedArrayBuffer exposed':'SharedArrayBuffer not exposed (not necessarily a blocker for this port)');
 row('Web Workers',typeof Worker==='function',typeof Worker==='function'?'Worker API available':'Worker API unavailable');
+row('IndexedDB',!!window.indexedDB,window.indexedDB?'IndexedDB API available':'IndexedDB unavailable');
 (async()=>{
  try{
   if(!navigator.storage||typeof navigator.storage.getDirectory!=='function'){
