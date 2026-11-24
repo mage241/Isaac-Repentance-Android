@@ -76,13 +76,29 @@ def patch_host_header_text(source: str) -> str:
 
 
 def patch_host_boot_text(source: str) -> str:
+    old_comment = "/* .tls raw-data template: 17 bytes at 0x00bb3318 (zero-fill, see boot log). */"
+    if source.count(old_comment) != 1:
+        raise ValueError("host_boot.c TLS template comment did not match the audited upstream source.")
+    source = source.replace(old_comment, "/* TLS template VA/size are generated from the J511 PE TLS directory. */", 1)
     for line in (
         "#define ISAAC_TLS_TEMPLATE_VA  0x00bb3318u",
         "#define ISAAC_TLS_TEMPLATE_SIZE 17u",
     ):
         if source.count(line) != 1:
             raise ValueError("host_boot.c TLS hard-code did not match the audited upstream source.")
-        source = source.replace(line, "/* J511 TLS template VA/size come from j511_boot_config.h. */", 1)
+        source = source.replace(line + "\\n", "", 1)
+    source = source.replace(
+        "* 0x00c71628 as the _tls_index cell.",
+        "* the _tls_index cell.",
+    )
+    source = source.replace(
+        "* raw-data template, zero-filled beyond 17 bytes, planted at slot 0 so",
+        "* raw-data template, zero-filled beyond its measured size, planted at slot 0 so",
+    )
+    source = source.replace(
+        "/* The TLS raw-data template is 17 bytes at 0x00bb3318..0x00bb3329 with",
+        "/* The TLS raw-data template size and address come from J511 PE metadata;",
+    )
     return source
 
 
