@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import re
 import shutil
@@ -167,12 +168,25 @@ def prepare(args) -> tuple[Path, Path]:
     config = json.loads(config_json.read_text(encoding="utf-8"))
     imports = json.loads(imports_path.read_text(encoding="utf-8"))
     shims = json.loads(shims_path.read_text(encoding="utf-8"))
+    analysis_summary_path = analysis / "j511-static-analysis-summary.json"
+    if not analysis_summary_path.is_file():
+        raise FileNotFoundError(f"J511 static-analysis summary is missing: {analysis_summary_path}")
+    analysis_summary = json.loads(analysis_summary_path.read_text(encoding="utf-8"))
+    if str(analysis_summary.get("sha256", "")).lower() != digest:
+        raise ValueError("J511 static-analysis artifacts do not match the selected executable.")
     if int(str(config["shim_base"]), 0) != int(str(shims["shimBase"]), 0):
         raise ValueError("J511 boot config and import shim table use different shim bases.")
     if int(config["iat_slots"]) != len(imports.get("symbols", [])) or len(imports["symbols"]) != len(shims.get("imports", [])):
         raise ValueError("J511 IAT/import/shim counts disagree.")
     if shims.get("warning") is None or any(row.get("verdict") != "UNIMPLEMENTED" or row.get("argBytes") != 0xFFFF for row in shims["imports"]):
         raise ValueError("Only conservative UNKNOWN-PURGE J511 trap shims are accepted.")
+    lift_runner_path = Path(__file__).with_name("run_j511_lift.py")
+    spec = importlib.util.spec_from_file_location("j511_lift_validation", lift_runner_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Could not load J511 lift metadata validator.")
+    lift_validator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lift_validator)
+    lift_validator.validate_import_metadata(imports_path, shims_path)
 
     out.mkdir(parents=True, exist_ok=True)
     host_source = upstream / "scripts/recomp/host"
