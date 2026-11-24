@@ -52,7 +52,7 @@ def hash_host_sources(root: Path) -> str:
     )
     for path in files:
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
-        digest.update(b"\\0")
+        digest.update(b"\0")
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
