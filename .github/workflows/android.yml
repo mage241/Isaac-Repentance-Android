@@ -21,6 +21,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+      - name: Test native runtime lifecycle state
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread \
+            -I app/src/main/cpp \
+            tools/native_runtime_state_test.cpp \
+            -o /tmp/native_runtime_state_test
+          /tmp/native_runtime_state_test
+          g++ -std=c++20 -Wall -Wextra -Werror -I app/src/main/cpp tools/j511_pe_inspector_test.cpp -o /tmp/j511_pe_inspector_test
+          /tmp/j511_pe_inspector_test
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -30,7 +39,7 @@ jobs:
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;26.1.10909125"
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
       - name: Upload APK
