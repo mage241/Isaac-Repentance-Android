@@ -3,6 +3,7 @@ package com.mage241.isaacandroid
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -12,7 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 /**
  * Launcher for the locally-built Repentance+ runtime.
- * The user imports a distribution built from their own game copy on a PC.
+ * Final personal builds can bundle a runtime built locally from the user's own game files.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var installManager: GameInstallManager
@@ -44,9 +45,31 @@ class MainActivity : AppCompatActivity() {
         installManager = GameInstallManager(this)
         buildScreen()
         refreshStatus()
+        installBundledRuntimeInBackground()
+    }
+
+    private fun installBundledRuntimeInBackground() {
+        if (!GameRuntimeStore.hasBundledRuntime(this) || GameRuntimeStore.isInstalled(this)) return
+        status.text = "Installing the runtime included in this APK…"
+        Thread {
+            val result = runCatching {
+                GameRuntimeStore.installBundledRuntime(applicationContext)
+            }
+            runOnUiThread {
+                result.onFailure {
+                    Toast.makeText(
+                        this,
+                        it.message ?: "Could not install the bundled runtime.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                refreshStatus()
+            }
+        }.start()
     }
 
     private fun buildScreen() {
+        val hasBundledRuntime = GameRuntimeStore.hasBundledRuntime(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -68,6 +91,8 @@ class MainActivity : AppCompatActivity() {
         val gameButton = makeButton("SELECT ORIGINAL GAME FOLDER") { chooseGame.launch(null) }
         importButton = makeButton("IMPORT BUILT GAME RUNTIME (.ZIP)") {
             chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }.apply {
+            visibility = if (hasBundledRuntime) View.GONE else View.VISIBLE
         }
         launchButton = makeButton("PLAY REPENTANCE+") {
             startActivity(android.content.Intent(this, GameRuntimeActivity::class.java))
@@ -78,7 +103,11 @@ class MainActivity : AppCompatActivity() {
             startActivity(android.content.Intent(this, RuntimeProbeActivity::class.java))
         }
         val note = TextView(this).apply {
-            text = "Import a runtime ZIP built on a PC from your own game copy. The runtime stays on this device."
+            text = if (hasBundledRuntime) {
+                "This personal APK includes its locally built game runtime."
+            } else {
+                "Import a runtime ZIP built locally from your own game copy."
+            }
             textSize = 12f
             setTextColor(0xFFB8B1BE.toInt())
             gravity = Gravity.CENTER
@@ -141,8 +170,9 @@ class MainActivity : AppCompatActivity() {
         val game = if (uri == null) "Original game folder: not selected"
             else "Original game folder: " + (installManager.folderName(uri) ?: "selected")
         val runtimeReady = GameRuntimeStore.isInstalled(this)
-        val runtime = if (runtimeReady) "Runtime: imported and ready"
-            else "Runtime: not imported"
+        val runtime = if (runtimeReady) "Runtime: ready"
+            else if (GameRuntimeStore.hasBundledRuntime(this)) "Runtime: installing from APK…"
+            else "Runtime: not installed"
         status.text = "$game\n$runtime"
         launchButton.isEnabled = runtimeReady
     }

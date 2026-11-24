@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- WebView loads the game from an intercepted HTTPS origin (isaac.local).
+         The runtime host rejects every other host; no remote game server is used. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="false"
         android:label="@string/app_name"
         android:theme="@style/AppTheme">
         <activity

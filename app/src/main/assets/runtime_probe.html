@@ -5,36 +5,105 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Isaac Android Runtime Probe</title>
 <style>
-body{margin:0;padding:22px;background:#17151b;color:#eee6f1;font:16px system-ui}
-h1{color:#ffd477;font-size:22px} .item{padding:12px;margin:9px 0;background:#29242f;border-radius:9px}
-.ok{color:#8ee6a1}.bad{color:#ff9c9c}.unknown{color:#ffd477}
-small{color:#bdb4c5}
+:root{color-scheme:dark}body{margin:0;padding:22px;background:#17151b;color:#eee6f1;font:16px system-ui}
+h1{color:#ffd477;font-size:22px}.item{padding:12px;margin:9px 0;background:#29242f;border-radius:9px}
+.ok{color:#8ee6a1}.bad{color:#ff9c9c}.unknown{color:#ffd477}small{color:#bdb4c5;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <h1>ANDROID RUNTIME CHECK</h1>
-<p>This checks the browser features needed by the Repentance+ WebAssembly port. It does not launch the game.</p>
-<div id="results"></div>
+<p>This runs small real capability tests in the same Android WebView and HTTPS origin used by the game host. It does not launch the game.</p>
+<div id="results" aria-live="polite"></div>
 <p><small>Send a screenshot of this screen. Include the Android System WebView version from Android Settings if possible.</small></p>
 <script>
+'use strict';
 const out=document.getElementById('results');
 function row(name,ok,detail){
- const d=document.createElement('div'); d.className='item';
- const state=ok===true?'PASS':ok===false?'MISSING':'UNKNOWN';
- d.innerHTML='<strong>'+name+'</strong><br><span class="'+(ok===true?'ok':ok===false?'bad':'unknown')+'">'+state+'</span><br><small>'+detail+'</small>';
- out.appendChild(d);
+ const d=document.createElement('div');d.className='item';
+ const title=document.createElement('strong');title.textContent=name;
+ const state=document.createElement('div');state.className=ok===true?'ok':ok===false?'bad':'unknown';
+ state.textContent=ok===true?'PASS':ok===false?'MISSING':'INFO';
+ const info=document.createElement('small');info.textContent=String(detail);
+ d.append(title,state,info);out.appendChild(d);
 }
-const wasm=typeof WebAssembly!=='undefined';
-row('WebAssembly',wasm,wasm?'WebAssembly API exists':'WebAssembly unavailable');
-const jspi=wasm && typeof WebAssembly.Suspending==='function' && typeof WebAssembly.promising==='function';
-row('WebAssembly JSPI',jspi,jspi?'Suspending and promising APIs are present':'JSPI APIs are not exposed by this WebView');
-let gl2=false;
-try{const c=document.createElement('canvas');gl2=!!c.getContext('webgl2');}catch(e){}
-row('WebGL 2',gl2,gl2?'WebGL 2 context created':'WebGL 2 context unavailable');
-const audio=!!(window.AudioContext||window.webkitAudioContext);
-row('WebAudio',audio,audio?'AudioContext API exists':'WebAudio unavailable');
-row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',typeof SharedArrayBuffer!=='undefined'?'SharedArrayBuffer exposed':'SharedArrayBuffer not exposed (not necessarily a blocker for this port)');
-row('User agent',null,navigator.userAgent);
+const wasmBytes=new Uint8Array([0,97,115,109,1,0,0,0]);
+row('Secure context',window.isSecureContext===true,window.isSecureContext?'HTTPS local origin is secure':'The runtime origin is not a secure context');
+row('WebAssembly API',typeof WebAssembly!=='undefined',typeof WebAssembly!=='undefined'?'WebAssembly API exposed':'WebAssembly unavailable');
+const jspi=typeof WebAssembly!=='undefined'&&typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function';\nrow('WebAssembly JSPI',jspi,jspi?'Suspending and promising APIs exposed':'Required by the current upstream runtime build; this WebView does not expose JSPI');
+const wasmStreaming=typeof WebAssembly!=='undefined'&&typeof WebAssembly.instantiateStreaming==='function';\nrow('WebAssembly streaming API',wasmStreaming,wasmStreaming?'instantiateStreaming() exposed':'Streaming instantiation unavailable');
+(async()=>{
+ try{
+  const result=await WebAssembly.instantiate(wasmBytes);
+  row('WebAssembly compile + instantiate',!!result.instance,'A minimal valid WASM module compiled and instantiated');
+ }catch(e){row('WebAssembly compile + instantiate',false,e&&e.message||e);}
+ try{
+  if(typeof WebAssembly.instantiateStreaming!=='function')throw new Error('instantiateStreaming() unavailable');
+  const response=new Response(new Blob([wasmBytes],{type:'application/wasm'}));
+  const result=await WebAssembly.instantiateStreaming(response);
+  row('WebAssembly streaming compile',!!result.instance,'A minimal WASM module streamed from an application/wasm response');
+ }catch(e){row('WebAssembly streaming compile',false,e&&e.message||e);}
+})();
+let gl2=false,glDetail='WebGL 2 context unavailable';
+try{
+ const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2');
+ gl2=!!gl;
+ if(gl){glDetail='WebGL 2 context created; max texture size '+gl.getParameter(gl.MAX_TEXTURE_SIZE);}
+}catch(e){glDetail=String(e);}
+row('WebGL 2',gl2,glDetail);
+const audioCtor=window.AudioContext||window.webkitAudioContext;
+row('WebAudio API',!!audioCtor,audioCtor?'AudioContext constructor exposed':'WebAudio unavailable');
+if(audioCtor){
+ try{const ctx=new audioCtor();row('WebAudio context creation',ctx.state!=='closed','AudioContext created; initial state: '+ctx.state);ctx.close();}
+ catch(e){row('WebAudio context creation',false,e&&e.message||e);}
+}
+row('Web Workers',typeof Worker==='function',typeof Worker==='function'?'Worker API exposed':'Worker API unavailable');
+if(typeof Worker==='function'){
+ try{
+  const source='self.postMessage("worker-ok")';
+  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+  const worker=new Worker(url);
+  const timer=setTimeout(()=>{worker.terminate();URL.revokeObjectURL(url);row('Web Worker execution',false,'Worker did not respond within 3 seconds');},3000);
+  worker.onmessage=e=>{clearTimeout(timer);worker.terminate();URL.revokeObjectURL(url);row('Web Worker execution',e.data==='worker-ok','Blob worker started and returned a message');};
+  worker.onerror=e=>{clearTimeout(timer);worker.terminate();URL.revokeObjectURL(url);row('Web Worker execution',false,e.message||'Worker error');};
+ }catch(e){row('Web Worker execution',false,e&&e.message||e);}
+}
+row('IndexedDB API',!!window.indexedDB,window.indexedDB?'IndexedDB API exposed':'IndexedDB unavailable');
+(async()=>{
+ if(!window.indexedDB){row('IndexedDB read/write',false,'IndexedDB API unavailable');return;}
+ const dbName='isaac-runtime-probe';
+ try{
+  const db=await new Promise((resolve,reject)=>{
+   const req=indexedDB.open(dbName,1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('probe');
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction('probe','readwrite');tx.objectStore('probe').put('ok','key');
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+  const value=await new Promise((resolve,reject)=>{
+   const tx=db.transaction('probe','readonly'),req=tx.objectStore('probe').get('key');
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+  db.close();await new Promise((resolve,reject)=>{
+   const req=indexedDB.deleteDatabase(dbName);req.onsuccess=resolve;req.onerror=()=>reject(req.error);
+  });
+  row('IndexedDB read/write',value==='ok','Temporary database create/write/read/delete '+(value==='ok'?'succeeded':'returned unexpected data'));
+ }catch(e){row('IndexedDB read/write',false,e&&e.message||e);}
+})();
+row('SharedArrayBuffer (optional)',typeof SharedArrayBuffer!=='undefined',typeof SharedArrayBuffer!=='undefined'?'Exposed':'Not exposed; current single-threaded host does not require it');
+(async()=>{
+ try{
+  if(!navigator.storage||typeof navigator.storage.getDirectory!=='function')throw new Error('OPFS API unavailable');
+  const root=await navigator.storage.getDirectory(),name='isaac-runtime-probe';
+  const handle=await root.getFileHandle(name,{create:true}),w=await handle.createWritable();
+  await w.write(new Uint8Array([73,83,65,65,67]));await w.close();
+  const bytes=new Uint8Array(await(await handle.getFile()).arrayBuffer());
+  const ok=bytes.length===5&&bytes[0]===73&&bytes[4]===67;
+  await root.removeEntry(name);row('Origin Private File System (optional)',ok,'OPFS create/write/read/delete '+(ok?'succeeded':'returned unexpected data'));
+ }catch(e){row('Origin Private File System (optional)',null,e&&e.message||e);}
+})();
+row('WebView / device',null,navigator.userAgent);
 row('Screen',null,screen.width+' × '+screen.height+'; DPR '+devicePixelRatio);
 </script>
 </body>
