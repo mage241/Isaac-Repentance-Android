@@ -64,6 +64,23 @@ Use the same variant path selected in step 1. The runner checks the executable/e
 
 Expected output includes `build/j511-lift/summary.json` and `lifted_*.c` files. Inspect `failed`, `missing_callees`, `text_coverage_pct`, `callind_remaining`, and `callind_const_unresolved`; nonzero failures or unresolved indirect calls need investigation before linking.
 
+## 4. Prepare and link an isolated J511 WebAssembly diagnostic build
+
+After steps 1–3 succeed and the upstream checkout has its Emscripten/Lua prerequisites:
+
+```bash
+python tools/prepare_j511_build.py \
+  --upstream ../the-browsing-of-isaac \
+  --input /path/to/isaac-ng.exe \
+  --analysis-dir build/j511-analysis \
+  --lift-dir build/j511-lift \
+  --out build/j511-link
+```
+
+The script stages a private copy of the upstream host tree, substitutes the generated J511 boot constants and trap-only import table, removes the hard-coded J460 TLS addresses, and invokes the upstream linker with J460 semantic lift patches disabled. It writes build outputs under the upstream checkout's `output/j511/` tree and does not edit the upstream tracked source. Use `--dry-run` to prepare and inspect the overlay without invoking Emscripten.
+
+**Important:** this is a diagnostic link only. The generated IAT entries remain `UNKNOWN-PURGE` / `UNIMPLEMENTED`; the game will trap when an unimplemented import is reached. A successful WASM link is not a successful game boot.
+
 ## Current hard blockers after the C lift
 
 1. **Import/ABI layer:** every J511 import is deliberately marked `UNKNOWN-PURGE` / `UNIMPLEMENTED`. The generated shims trap. They are scaffolding, not implementations.
