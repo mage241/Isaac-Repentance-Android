@@ -151,7 +151,7 @@ class GameRuntimeActivity : Activity() {
                 }
 
                 val relative = Uri.decode(uri.encodedPath ?: "/").removePrefix("/").ifBlank { "play.html" }
-                if (relative.split('/').any { it == ".." } || relative.contains('\\\\')) {
+                if (relative.split('/').any { it == ".." } || relative.contains('\\')) {
                     return errorResponse(403, "Blocked path")
                 }
                 val file = File(root, relative).canonicalFile
