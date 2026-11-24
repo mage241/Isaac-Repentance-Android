@@ -8,6 +8,7 @@ or instruction. No source files are modified.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sqlite3
@@ -36,7 +37,7 @@ def load_functions(path: Path) -> list[dict]:
 
 
 def hash_host_sources(root: Path) -> str:
-    digest = __import__("hashlib").sha256()
+    digest = hashlib.sha256()
     files = sorted(
         path for path in root.rglob("*")
         if path.is_file() and path.suffix.lower() in {".c", ".h"}
