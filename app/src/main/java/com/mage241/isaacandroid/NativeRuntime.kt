@@ -3,8 +3,8 @@ package com.mage241.isaacandroid
 /**
  * Versioned JNI boundary to the native Android host.
  *
- * API 1 currently provides host lifecycle and diagnostics only. It does not
- * execute Windows PE files, x86 instructions, or Repentance+ game code.
+ * API 1 currently provides host lifecycle and J511 PE inspection only. It does not
+ * execute the game; the planned route is static recompilation to Android ARM64 code.
  */
 object NativeRuntime {
     const val EXPECTED_API_VERSION = 1
