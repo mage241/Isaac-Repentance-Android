@@ -184,6 +184,21 @@ def prepare(args) -> tuple[Path, Path]:
     analysis_summary = json.loads(analysis_summary_path.read_text(encoding="utf-8"))
     if str(analysis_summary.get("sha256", "")).lower() != digest:
         raise ValueError("J511 static-analysis artifacts do not match the selected executable.")
+    address_audit_path = analysis / "host-address-audit.json"
+    if not address_audit_path.is_file():
+        raise FileNotFoundError("J511 host-address audit is missing; rerun static analysis with --functions.")
+    address_audit = json.loads(address_audit_path.read_text(encoding="utf-8"))
+    unresolved_addresses = address_audit.get("occurrences", [])
+    if unresolved_addresses and not args.allow_unreviewed_host_addresses:
+        counts = {}
+        for row in unresolved_addresses:
+            key = row.get("classification", "unclassified")
+            counts[key] = counts.get(key, 0) + 1
+        raise ValueError(
+            "Upstream host code still contains J460-era guest address literals requiring manual J511 review: "
+            + json.dumps(counts, sort_keys=True)
+            + ". Refusing to link; use --allow-unreviewed-host-addresses only for a non-playable diagnostic link."
+        )
     if int(str(config["shim_base"]), 0) != int(str(shims["shimBase"]), 0):
         raise ValueError("J511 boot config and import shim table use different shim bases.")
     if int(config["iat_slots"]) != len(imports.get("symbols", [])) or len(imports["symbols"]) != len(shims.get("imports", [])):
@@ -245,7 +260,7 @@ def main() -> int:
     ap.add_argument("--lift-dir", required=True, type=Path, help="run_j511_lift.py output")
     ap.add_argument("--out", required=True, type=Path, help="private staging directory")
     ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--dry-run", action="store_true", help="prepare the overlay and build script without invoking Emscripten")
+    ap.add_argument("--allow-unreviewed-host-addresses", action="store_true",\n                    help="permit a diagnostic link despite inherited J460 host VA literals; never implies playability")\n    ap.add_argument("--dry-run", action="store_true", help="prepare the overlay and build script without invoking Emscripten")
     args = ap.parse_args()
     try:
         if not 1 <= args.jobs <= 64:
