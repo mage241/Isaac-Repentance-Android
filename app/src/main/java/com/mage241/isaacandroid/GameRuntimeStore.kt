@@ -15,6 +15,7 @@ object GameRuntimeStore {
     private const val MAX_ENTRIES = 100_000
     private const val MAX_UNPACKED_BYTES = 3L * 1024L * 1024L * 1024L
     private val requiredFiles = listOf(
+        "dist.json",
         "play.html",
         "play.mjs",
         "boot_web.mjs",
@@ -28,7 +29,9 @@ object GameRuntimeStore {
 
     fun isInstalled(context: Context): Boolean {
         val root = directory(context)
-        return requiredFiles.all { File(root, it).isFile }
+        val instance = File(root, "instance")
+        return requiredFiles.all { File(root, it).isFile } &&
+            instance.isDirectory && instance.listFiles()?.isNotEmpty() == true
     }
 
     @Throws(Exception::class)
@@ -100,6 +103,10 @@ object GameRuntimeStore {
             val missing = requiredFiles.filterNot { File(candidate, it).isFile }
             if (missing.isNotEmpty()) {
                 throw IllegalArgumentException("The runtime ZIP is incomplete. Missing: " + missing.joinToString())
+            }
+            val instance = File(candidate, "instance")
+            if (!instance.isDirectory || instance.listFiles()?.isEmpty() != false) {
+                throw IllegalArgumentException("The runtime ZIP is missing its non-empty instance/ game-data folder.")
             }
 
             val destination = directory(context)
