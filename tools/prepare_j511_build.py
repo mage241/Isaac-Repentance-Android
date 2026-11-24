@@ -267,7 +267,10 @@ def main() -> int:
     ap.add_argument("--lift-dir", required=True, type=Path, help="run_j511_lift.py output")
     ap.add_argument("--out", required=True, type=Path, help="private staging directory")
     ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--allow-unreviewed-host-addresses", action="store_true",\n                    help="permit a diagnostic link despite inherited J460 host VA literals; never implies playability")\n    ap.add_argument("--dry-run", action="store_true", help="prepare the overlay and build script without invoking Emscripten")
+    ap.add_argument(
+        "--allow-unreviewed-host-addresses", action="store_true",
+        help="permit a diagnostic link despite inherited J460 host VA literals; never implies playability",
+    )\n    ap.add_argument("--dry-run", action="store_true", help="prepare the overlay and build script without invoking Emscripten")
     args = ap.parse_args()
     try:
         if not 1 <= args.jobs <= 64:
