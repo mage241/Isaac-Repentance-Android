@@ -41,7 +41,7 @@ class J511OverlayTests(unittest.TestCase):
         result = MODULE.patch_host_boot_text(source)
         self.assertNotIn("0x00bb3318u", result)
         self.assertNotIn("#define ISAAC_TLS_TEMPLATE_SIZE", result)
-        self.assertIn("j511_boot_config.h", result)
+        self.assertIn("J511 PE TLS directory", result)
 
     def test_pe_helper_writes_to_j511_private_output(self):
         source = (
