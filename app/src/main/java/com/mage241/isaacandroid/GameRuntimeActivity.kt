@@ -22,6 +22,7 @@ import java.io.FileInputStream
 import java.io.InputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.io.RandomAccessFile
 
 /**
  * Runs the imported distribution from app-private storage under a secure local origin.
@@ -184,16 +185,15 @@ class GameRuntimeActivity : Activity() {
         }
 
         private fun readSlice(file: File, offset: Long, requested: Long): ByteArray {
+            // Match the upstream positional-read contract: offsets beyond EOF
+            // return an empty slice instead of turning a valid read into HTTP 500.
             val available = (file.length() - offset).coerceAtLeast(0L)
             val count = minOf(requested, available).toInt()
+            if (count == 0) return ByteArray(0)
+
             val output = ByteArray(count)
-            FileInputStream(file).use { input ->
-                var skipped = 0L
-                while (skipped < offset) {
-                    val step = input.skip(offset - skipped)
-                    if (step <= 0) throw IllegalArgumentException("Could not seek to requested archive offset")
-                    skipped += step
-                }
+            RandomAccessFile(file, "r").use { input ->
+                input.seek(offset)
                 var read = 0
                 while (read < count) {
                     val n = input.read(output, read, count - read)
