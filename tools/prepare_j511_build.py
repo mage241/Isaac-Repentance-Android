@@ -2,9 +2,9 @@
 """Prepare an isolated J511 host overlay and invoke the upstream WASM linker.
 
 This never edits the upstream checkout's tracked source. It stages a private
-host overlay under upstream/output/j511, replaces J460 boot constants with the
-generated J511 config, and uses only trap-only J511 import shims. A successful
-link is a diagnostic build, NOT proof the game can boot or play.
+host overlay, replaces J460 boot constants with generated J511 config, and
+keeps every unmeasured import UNKNOWN-PURGE/UNIMPLEMENTED. A successful link
+is a diagnostic build, NOT proof the game can boot or play.
 """
 from __future__ import annotations
 
