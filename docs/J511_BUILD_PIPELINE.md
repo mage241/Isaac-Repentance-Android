@@ -44,7 +44,7 @@ python tools/run_j511_static_analysis.py \
   --functions ../the-browsing-of-isaac/output/j511/variant-a/export/functions.jsonl
 ```
 
-The tool writes a hash-keyed PE index, import reachability report, trap-only import/shim metadata, boot-table and memory-image reports, a derived J511 boot-layout header/JSON, and J460 patch/host-address audit reports. The host-address audit is fingerprinted with the exact J511 executable SHA-256. Review `build/j511-analysis/j511-static-analysis-summary.json` and every audit report; a zero exit code means the analysis stages completed, not that the boot layout or host implementation is proven correct.
+The tool writes a hash-keyed PE index, import reachability report, trap-only import/shim metadata, boot-table and memory-image reports, a derived J511 boot-layout header/JSON, and J460 patch/host-address audit reports. The host-address audit is fingerprinted with both the exact J511 executable SHA-256 and the upstream host C/header source tree, so stale reports are rejected after either side changes. Review `build/j511-analysis/j511-static-analysis-summary.json` and every audit report; a zero exit code means the analysis stages completed, not that the boot layout or host implementation is proven correct.
 
 ## 3. Lift J511 code to C
 
