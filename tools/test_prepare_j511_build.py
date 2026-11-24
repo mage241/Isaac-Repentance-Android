@@ -17,24 +17,53 @@ SPEC.loader.exec_module(MODULE)
 class J511OverlayTests(unittest.TestCase):
     def test_host_address_audit_blocks_unreviewed_j460_literals(self):
         digest = "a" * 64
+        host_digest = "c" * 64
         report = {
             "executableSha256": digest,
+            "hostSourceSha256": host_digest,
             "occurrences": [
                 {"classification": "inside-j511-function"},
                 {"classification": "outside-j511-image-or-unmapped"},
             ],
         }
         with self.assertRaisesRegex(ValueError, "Refusing to link"):
-            MODULE.validate_host_address_audit(report, digest)
-        self.assertEqual(MODULE.validate_host_address_audit(report, digest, True), 2)
+            MODULE.validate_host_address_audit(report, digest, host_digest)
+        self.assertEqual(
+            MODULE.validate_host_address_audit(report, digest, host_digest, True), 2
+        )
         self.assertEqual(
             MODULE.validate_host_address_audit(
-                {"executableSha256": digest, "occurrences": []}, digest
+                {
+                    "executableSha256": digest,
+                    "hostSourceSha256": host_digest,
+                    "occurrences": [],
+                },
+                digest,
+                host_digest,
             ),
             0,
         )
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            MODULE.validate_host_address_audit(report, "b" * 64)
+        with self.assertRaisesRegex(ValueError, "does not match the selected executable"):
+            MODULE.validate_host_address_audit(report, "b" * 64, host_digest)
+        with self.assertRaisesRegex(ValueError, "upstream host sources"):
+            MODULE.validate_host_address_audit(report, digest, "d" * 64)
+
+
+    def test_host_source_fingerprint_changes_when_host_code_changes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "src"
+            source.mkdir()
+            first = source / "boot.c"
+            first.write_text("int boot(void) { return 1; }", encoding="utf-8")
+            digest_a = MODULE.hash_host_sources(source)
+            nested = source / "nested"
+            nested.mkdir()
+            (nested / "host.h").write_text("#define VALUE 1", encoding="utf-8")
+            digest_b = MODULE.hash_host_sources(source)
+            self.assertNotEqual(digest_a, digest_b)
+            first.write_text("int boot(void) { return 2; }", encoding="utf-8")
+            self.assertNotEqual(digest_b, MODULE.hash_host_sources(source))
 
     def test_staging_directory_must_be_outside_upstream_checkout(self):
         with tempfile.TemporaryDirectory() as temp:
