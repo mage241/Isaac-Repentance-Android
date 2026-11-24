@@ -46,6 +46,28 @@ const Audio=window.AudioContext||window.webkitAudioContext;
 row('WebAudio',!!Audio,Audio?'AudioContext API available':'AudioContext API unavailable');
 row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',
  typeof SharedArrayBuffer!=='undefined'?'Available':'Not exposed; recorded for diagnostics');
+row('Web Workers',typeof Worker==='function',typeof Worker==='function'?'Worker API available':'Worker API unavailable');
+(async()=>{
+ try {
+  if (!navigator.storage || typeof navigator.storage.getDirectory !== 'function') {
+   row('Origin Private File System',false,'navigator.storage.getDirectory() is unavailable; the game host needs OPFS for persistent files');
+   return;
+  }
+  const root=await navigator.storage.getDirectory();
+  const probeName='isaac-runtime-capability-probe';
+  const handle=await root.getFileHandle(probeName,{create:true});
+  const writable=await handle.createWritable();
+  await writable.write(new Uint8Array([73,83,65,65,67]));
+  await writable.close();
+  const file=await handle.getFile();
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const valid=bytes.length===5&&bytes[0]===73&&bytes[4]===67;
+  await root.removeEntry(probeName);
+  row('Origin Private File System',valid,valid?'OPFS create/write/read/delete succeeded':'OPFS round-trip returned unexpected data');
+ } catch(e) {
+  row('Origin Private File System',false,String(e));
+ }
+})();
 row('Android WebView',null,new URLSearchParams(location.search).get('webview')||'version unavailable');
 row('Android version',null,(new URLSearchParams(location.search).get('android')||'unknown')+' (SDK '+(new URLSearchParams(location.search).get('sdk')||'?')+')');
 row('User agent',null,navigator.userAgent);
