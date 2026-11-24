@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Unit tests for the isolated J511 host overlay transformations."""
+from __future__ import annotations
+
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "prepare_j511_build.py"
+SPEC = importlib.util.spec_from_file_location("prepare_j511_build", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+SPEC.loader.exec_module(MODULE)
+
+
+class J511OverlayTests(unittest.TestCase):
+    def test_header_selects_generated_j511_layout_and_poison_legacy_only_macros(self):
+        original = (
+            "before\n"
+            "#define ISAAC_IMAGE_BASE 0x00400000u\n"
+            "#define ISAAC_TLS_BLOCK_SIZE 0x400u\n"
+            "#define ISAAC_HOST_BASE_VA 0x1c000000u\n"
+            "after\n"
+        )
+        result = MODULE.patch_host_header_text(original)
+        self.assertIn('#if defined(ISAAC_J511_BUILD)', result)
+        self.assertIn('#include "j511_boot_config.h"', result)
+        self.assertIn("#define ISAAC_TEXT_VA J511_LAYOUT_MACRO_NOT_DERIVED", result)
+        self.assertIn("#else\n#define ISAAC_IMAGE_BASE 0x00400000u", result)
+        self.assertIn("#endif /* ISAAC_J511_BUILD */", result)
+        self.assertTrue(result.endswith("after\n"))
+
+    def test_host_boot_no_longer_overrides_generated_tls_template(self):
+        source = (
+            "/* .tls raw-data template */\n"
+            "#define ISAAC_TLS_TEMPLATE_VA  0x00bb3318u\n"
+            "#define ISAAC_TLS_TEMPLATE_SIZE 17u\n"
+            "void boot(void) {}\n"
+        )
+        result = MODULE.patch_host_boot_text(source)
+        self.assertNotIn("0x00bb3318u", result)
+        self.assertNotIn("#define ISAAC_TLS_TEMPLATE_SIZE", result)
+        self.assertIn("j511_boot_config.h", result)
+
+    def test_pe_helper_writes_to_j511_private_output(self):
+        source = (
+            "REPO_ROOT = Path(__file__).resolve().parents[3]\n"
+            'OUT_DIR = REPO_ROOT / "output" / "recomp" / "host"\n'
+            'CENSUS_DIR = REPO_ROOT / "output" / "recomp" / "census"\n'
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            result = MODULE.patch_pe_text(source, root)
+            self.assertIn(f"REPO_ROOT = Path({str(root)!r})", result)
+            self.assertIn('"output" / "j511" / "host-build"', result)
+            self.assertIn('"output" / "j511" / "census"', result)
+
+    def test_build_script_is_isolated_and_disables_j460_lift_patches(self):
+        source = (
+            'HERE = Path(__file__).resolve().parent\n'
+            'HOST = HERE.parent / "host"\n'
+            'REPO_ROOT = HERE.parents[2]\n'
+            'OUT_LIFT = REPO_ROOT / "output" / "recomp" / "lift"\n'
+            'OUT_HOST = REPO_ROOT / "output" / "recomp" / "host"\n'
+            'BOOT_OUT = OUT_LIFT / "boot"\n'
+            'HOST_CFLAGS = [\n'
+            '    "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Wno-unused-parameter",\n'
+            ']\n'
+            'LIFT_CFLAGS = ["-O2", "-w", "-DRECOMP_MEM_CHECK=1"]\n'
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            upstream = root / "upstream"
+            overlay = root / "overlay"
+            result = MODULE.make_build_script(source, upstream, overlay)
+            self.assertIn(f'HERE = Path({str(upstream / "scripts/recomp/lift")!r})', result)
+            self.assertIn(f'HOST = Path({str(overlay)!r})', result)
+            self.assertIn('"output" / "j511" / "lift"', result)
+            self.assertIn('"output" / "j511" / "host-build"', result)
+            self.assertIn("-DISAAC_J511_BUILD=1", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
