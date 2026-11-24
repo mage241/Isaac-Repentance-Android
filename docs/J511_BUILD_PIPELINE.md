@@ -79,6 +79,8 @@ python tools/prepare_j511_build.py \
 
 The script stages a private copy of the upstream host tree, substitutes the generated J511 boot constants and trap-only import table, removes the hard-coded J460 TLS addresses, and invokes the upstream linker with J460 semantic lift patches disabled. It writes build outputs under the upstream checkout's `output/j511/` tree and does not edit the upstream tracked source. Use `--dry-run` to prepare and inspect the overlay without invoking Emscripten.
 
+It also requires the J511 host-address audit. If inherited J460 guest-address literals remain unreviewed, linking is blocked by default. `--allow-unreviewed-host-addresses` exists only for a non-playable diagnostic link; it does not make those host hooks safe or J511-compatible.
+
 **Important:** this is a diagnostic link only. The generated IAT entries remain `UNKNOWN-PURGE` / `UNIMPLEMENTED`; the game will trap when an unimplemented import is reached. A successful WASM link is not a successful game boot.
 
 ## Current hard blockers after the C lift
