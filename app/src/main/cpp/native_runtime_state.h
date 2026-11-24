@@ -8,7 +8,7 @@ inline constexpr int kNativeApiVersion = 1;
 inline constexpr char kNotInitialized[] =
     "Native host is loaded but not initialized.";
 inline constexpr char kInitialized[] =
-    "Native host initialized (API 1). CPU/Windows compatibility backend is not configured.";
+    "Native host initialized (API 1). J511 native static-recompilation engine is not linked.";
 
 /**
  * Thread-safe lifecycle state shared by the JNI host and native unit tests.
