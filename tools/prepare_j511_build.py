@@ -43,9 +43,28 @@ def verify_j511(exe: Path) -> str:
     return digest
 
 
-def validate_host_address_audit(report: dict, expected_sha256: str, allow_unreviewed: bool = False) -> int:
+def hash_host_sources(root: Path) -> str:
+    root = root.resolve(strict=True)
+    digest = hashlib.sha256()
+    files = sorted(
+        path for path in root.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".c", ".h"}
+    )
+    for path in files:
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def validate_host_address_audit(
+    report: dict, expected_sha256: str, expected_host_source_sha256: str,
+    allow_unreviewed: bool = False,
+) -> int:
     if str(report.get("executableSha256", "")).lower() != expected_sha256.lower():
         raise ValueError("J511 host-address audit does not match the selected executable.")
+    if str(report.get("hostSourceSha256", "")).lower() != expected_host_source_sha256.lower():
+        raise ValueError("J511 host-address audit does not match the current upstream host sources.")
     occurrences = report.get("occurrences", [])
     if not isinstance(occurrences, list):
         raise ValueError("J511 host-address audit has an invalid occurrences list.")
@@ -220,7 +239,12 @@ def prepare(args) -> tuple[Path, Path]:
     if not address_audit_path.is_file():
         raise FileNotFoundError("J511 host-address audit is missing; rerun static analysis with --functions.")
     address_audit = json.loads(address_audit_path.read_text(encoding="utf-8"))
-    validate_host_address_audit(address_audit, digest, args.allow_unreviewed_host_addresses)
+    host_source_root = upstream / "scripts/recomp/host/src"
+    expected_host_source_sha256 = hash_host_sources(host_source_root)
+    validate_host_address_audit(
+        address_audit, digest, expected_host_source_sha256,
+        args.allow_unreviewed_host_addresses,
+    )
     if int(str(config["shim_base"]), 0) != int(str(shims["shimBase"]), 0):
         raise ValueError("J511 boot config and import shim table use different shim bases.")
     if int(config["iat_slots"]) != len(imports.get("symbols", [])) or len(imports["symbols"]) != len(shims.get("imports", [])):
