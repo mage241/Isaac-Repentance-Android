@@ -17,6 +17,10 @@ The intended product is one Android APK containing the runtime. The project is n
 
 **The game is not playable yet.** The J511 tools currently produce analysis and lift inputs; they do not yet produce a complete bootable game runtime. In particular, J511 import shims and ABI/purge measurements, J511-specific semantic lift patches, host integration, WebAssembly compilation, and real Android boot testing remain.
 
+## J511 build guide
+
+See [docs/J511_BUILD_PIPELINE.md](docs/J511_BUILD_PIPELINE.md) for the reproducible Ghidra export, static-analysis, and C-lift sequence, plus the remaining blockers.
+
 ## Milestones
 
 1. Produce and validate a fresh J511 Ghidra export and static-analysis set from an authorized J511 executable.
