@@ -54,6 +54,12 @@ class J511BootConfigTests(unittest.TestCase):
         self.assertEqual(config["heap_va"], 0x00D00000)
         self.assertGreaterEqual(config["heap_va"], config["image_end"])
 
+    def test_rejects_tls_template_larger_than_host_tls_block(self):
+        boot, mem, imports = fixture()
+        boot["tls"]["rawDataBytes"] = 0x401
+        with self.assertRaisesRegex(ValueError, "exceeds the host TLS block"):
+            MODULE.derive(boot, mem, imports)
+
     def test_rejects_import_count_mismatch(self):
         boot, mem, imports = fixture()
         imports["symbols"].pop()
