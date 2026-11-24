@@ -1,26 +1,36 @@
-# Isaac Repentance Android — launcher and runtime research
+# Isaac Repentance Android
 
-An experimental Android launcher exploring whether a user's own copy of **The Binding of Isaac: Repentance+** can be run on Android.
+An experimental Android host project targeting **The Binding of Isaac: Repentance+ 1.9.7.19.J511**.
 
-## Current milestone
+## Target and architecture
 
-- Kotlin Android launcher builds through GitHub Actions.
-- The app can select and remember the user's game folder and optional mods folder.
-- The app now displays device diagnostics: Android version, reported chipset, supported CPU ABIs, RAM, and reported Vulkan hardware features.
-- These diagnostics are used to assess runtime feasibility; they do not prove that the game or a compatibility layer will work.
+The active reverse-engineering target is J511. The existing upstream browser recompiler is based on J460, so its generated code and address-specific host logic cannot simply be reused for J511. J511 needs its own executable analysis, lifted code, import/Win32 compatibility layer, boot layout, and validation.
 
-## Runtime status
+The intended product is one Android APK containing the runtime. The project is not intended to require a separate runtime download after installation.
 
-**The game is not playable from this app yet.** Repentance+ is listed for Windows. A possible technical route is a Windows compatibility stack using Wine and x86-64 translation (such as the general approach used by Winlator), but this repository does not yet contain or integrate that runtime.
+## Current engineering status
 
-The next engineering steps are to collect device diagnostics, choose a legally redistributable runtime integration strategy, and validate the game launch path on real hardware before enabling the Launch button.
+- Android launcher and runtime-host scaffolding exist.
+- The Android host has a local HTTPS origin and archive byte-range serving support.
+- J511-specific Ghidra export, PE/static-analysis, lift-input, boot-layout, and audit tools are in this repository.
+- CI checks the J511 tooling and builds the Android debug APK.
 
-## Files and licensing
+**The game is not playable yet.** The J511 tools currently produce analysis and lift inputs; they do not yet produce a complete bootable game runtime. In particular, J511 import shims and ABI/purge measurements, J511-specific semantic lift patches, host integration, WebAssembly compilation, and real Android boot testing remain.
 
-This repository does not contain game binaries, game assets, Steam files, or third-party runtime binaries. Use only a game copy you are legally entitled to use. Do not upload proprietary game files here.
+## Milestones
 
-Any future third-party runtime integration must preserve its own licence notices and redistribution requirements.
+1. Produce and validate a fresh J511 Ghidra export and static-analysis set from an authorized J511 executable.
+2. Complete J511 import/ABI analysis and implement the required host shims.
+3. Lift and compile the J511 game code into the browser-compatible runtime.
+4. Integrate the runtime, game-data access, saves, touch controls, and mod support into the Android APK.
+5. Test startup, menu, gameplay, audio, saves, and mods on a real Android device; then profile and optimize.
+
+## Game files and licensing
+
+This repository does not contain proprietary game executables, assets, Steam files, or generated game-derived outputs. Use only game files you are legally entitled to use. Do not upload proprietary game files to this repository or commit generated game-derived binaries.
+
+Third-party runtime components must retain their license notices and comply with their redistribution terms.
 
 ## Build
 
-Open the repository in Android Studio, or use the GitHub Actions workflow. A successful workflow run uploads `app-debug.apk` as an artifact.
+Open the repository in Android Studio, or use the GitHub Actions workflow. A successful workflow run uploads an Android debug APK artifact. A successful APK build verifies the Android project only; it does **not** mean the game runtime is complete or playable.
