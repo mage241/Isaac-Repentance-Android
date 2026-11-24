@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity() {
         val runtimeReady = GameRuntimeStore.isInstalled(this)
         val runtime = if (runtimeReady) "Runtime: imported and ready"
             else "Runtime: not imported"
-        status.text = "$game\n$runtime\n${NativeRuntime.initialize()}\n${DeviceRuntimeCapabilities.summary(this)}"
+        val backend = WinlatorBackend.inspect(this)\n        val backendStatus = if (backend.ready) backend.summary else backend.summary + "\\nMissing: " + backend.missing.joinToString(", ")\n        status.text = "$game\\n$runtime\\n$backendStatus\\n${NativeRuntime.initialize()}\\n${DeviceRuntimeCapabilities.summary(this)}"
         launchButton.isEnabled = runtimeReady
     }
 }
