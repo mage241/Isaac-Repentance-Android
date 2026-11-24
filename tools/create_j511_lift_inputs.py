@@ -5,7 +5,7 @@ Every import receives an UNKNOWN-PURGE token (0xffff). This prevents the
 lifter from silently assuming cdecl when J511's calling convention has not
 yet been measured. The output is suitable for generating lifted C that routes
 unknown imports through the upstream loud-trap path; it is not a working shim
-implementation and does not emit C files.
+implementation; it emits only trap-only C stubs.
 """
 from __future__ import annotations
 
