@@ -12,6 +12,20 @@ The current Android app is a Kotlin launcher plus a WebView host for a separatel
 
 The audited Repentance+ J511 executables supplied for analysis are 32-bit x86 PE files (IMAGE_FILE_MACHINE_I386). Android phones generally run ARM64, so directly loading the EXE as an Android library is not possible. A CPU/OS compatibility strategy or a substantial reimplementation is required.
 
+## Backend research — current findings
+
+The initial idea of selecting a generic x86 emulator is not sufficient. The execution backend must handle **32-bit Windows PE**, not merely x86 Linux ELF.
+
+- **FEX:** Its own FAQ says the full FEX Linux userspace is not an Android target because Android's syscall, filesystem, and GPU interfaces differ. FEXCore may be buildable as a library, but that alone does not provide a Windows process environment. Source: https://wiki.fex-emu.com/index.php/FAQ
+- **Box86:** Box86 is an x86 **Linux userspace** emulator, not a PE loader or Win32 implementation. Its documentation describes a 32-bit ARM host userspace requirement and says a 64-bit ARM setup needs a 32-bit subsystem. Wine-i386 is a separate component. This is a possible research lead, not a plug-in Android solution. Sources: https://github.com/ptitSeb/box86 and https://github.com/ptitSeb/box86/blob/master/docs/X86WINE.md
+- **Winlator:** Winlator demonstrates an Android packaging architecture built around Wine plus Box86/Box64 and graphics translation. Its README does not prove that this particular 32-bit J511 game, its graphics API, or its dependencies will work on our target phone. Source: https://github.com/brunodev85/winlator
+
+### Current decision
+
+Do not embed FEX as if it were Android-ready. Do not assume Box86 alone can execute the Windows EXE. The leading avenue to investigate is a minimal Android-hosted Wine/Box86-compatible stack for 32-bit Windows, with careful verification of the target device's supported ABIs and graphics path. If that proves impractical, compare a dedicated PE/x86 execution backend with a larger compatibility layer.
+
+A "custom runtime" can still be our own Android application, lifecycle, storage, game integration, diagnostics, and platform glue while relying on correctly licensed third-party CPU/Windows compatibility components. Rewriting an entire x86 CPU and Win32 from zero is not the default plan.
+
 ## Non-negotiable requirements
 
 - Execute original Repentance+ game logic, not a substitute game.
@@ -28,7 +42,7 @@ The native runtime is divided into independently testable layers:
 1. **Executable and ABI layer**
    - Parse and validate the J511 PE image and its sections/import table.
    - Establish the exact x86 instruction-set, calling-convention, exception, thread, and memory requirements used by the executable.
-   - Decide whether to use a legally compatible existing translation component or implement a narrowly scoped x86 execution backend.
+   - Select a compatible x86 execution backend only after a device-side proof.
    - Never assume that an ARM64 Android process can load a 32-bit Windows PE directly.
 
 2. **Windows API compatibility layer**
@@ -61,7 +75,8 @@ The native runtime is divided into independently testable layers:
 - Identify the minimum API and instruction coverage needed for a controlled startup experiment.
 
 ### N1 — Prove the execution backend
-- Evaluate candidate x86-on-ARM approaches against Android's Bionic environment, 32-bit x86 support, threading, signals/exceptions, and graphics/audio integration.
+- Inspect the target phone's supported ABIs, Android version, GPU renderer, and graphics API.
+- Evaluate candidates against Android's Bionic environment, 32-bit x86 execution, Wine integration, threading, signals/exceptions, and graphics/audio integration.
 - Build a tiny, original test program (not game code) that exercises the required CPU, memory, import-call, thread, and exception behavior.
 - Run it on the target Android device and capture logs and performance.
 - Select an approach only after the proof passes. If no candidate fits, document the requirements for a custom interpreter/recompiler before writing a large engine.
@@ -96,6 +111,6 @@ The native runtime is divided into independently testable layers:
 
 ## Current status
 
-**N0 planning started. N1 not yet proven. No native game runtime has been built.**
+**N0 planning started. N1 not yet proven. The native JNI host is a smoke-test scaffold, not a game runtime.**
 
-The next code change should be a minimal Android NDK/CMake host scaffold with logging and a JNI smoke test, followed by the execution-backend proof. This provides a real native foundation without pretending the game can already run.
+The immediate next step is to add device capability reporting and then prove a 32-bit Windows execution path on the actual Android device before implementing the game-facing APIs.
