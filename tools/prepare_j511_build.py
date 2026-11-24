@@ -62,6 +62,19 @@ def validate_host_address_audit(report: dict, expected_sha256: str, allow_unrevi
     return len(occurrences)
 
 
+def validate_staging_paths(upstream: Path, out: Path) -> Path:
+    upstream = upstream.resolve(strict=True)
+    out = out.resolve()
+    if out == Path(out.anchor):
+        raise ValueError("Refusing to use a filesystem root as the J511 staging directory.")
+    if out == upstream or out in upstream.parents or upstream in out.parents:
+        raise ValueError("J511 staging directory must be outside the upstream checkout.")
+    overlay = out / "host-overlay"
+    if overlay.is_symlink():
+        raise ValueError(f"Refusing to replace a symlink staging overlay: {overlay}")
+    return overlay
+
+
 def patch_host_header_text(source: str) -> str:
     start_token = "#define ISAAC_IMAGE_BASE"
     end_token = "#define ISAAC_HOST_BASE_VA"
@@ -222,13 +235,15 @@ def prepare(args) -> tuple[Path, Path]:
     spec.loader.exec_module(lift_validator)
     lift_validator.validate_import_metadata(imports_path, shims_path)
 
+    overlay = validate_staging_paths(upstream, out)
     out.mkdir(parents=True, exist_ok=True)
     host_source = upstream / "scripts/recomp/host"
     if not (host_source / "include/isaac_host.h").is_file() or not (upstream / "scripts/recomp/lift/build_boot.py").is_file():
         raise FileNotFoundError("Upstream host or build_boot.py checkout is incomplete.")
 
-    overlay = out / "host-overlay"
     if overlay.exists():
+        if not overlay.is_dir():
+            raise ValueError(f"J511 staging overlay exists but is not a directory: {overlay}")
         shutil.rmtree(overlay)
     shutil.copytree(host_source, overlay)
     (overlay / "include/j511_boot_config.h").write_bytes(config_header.read_bytes())
