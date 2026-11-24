@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
         val runtimeReady = GameRuntimeStore.isInstalled(this)
         val runtime = if (runtimeReady) "Runtime: imported and ready"
             else "Runtime: not imported"
-        status.text = "$game\n$runtime\n${NativeRuntime.status()}"
+        status.text = "$game\n$runtime\n${NativeRuntime.status()}\n${DeviceRuntimeCapabilities.summary(this)}"
         launchButton.isEnabled = runtimeReady
     }
 }
