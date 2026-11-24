@@ -33,7 +33,7 @@ class J511OverlayTests(unittest.TestCase):
 
     def test_host_boot_no_longer_overrides_generated_tls_template(self):
         source = (
-            "/* .tls raw-data template */\n"
+            "/* .tls raw-data template: 17 bytes at 0x00bb3318 (zero-fill, see boot log). */\n"
             "#define ISAAC_TLS_TEMPLATE_VA  0x00bb3318u\n"
             "#define ISAAC_TLS_TEMPLATE_SIZE 17u\n"
             "void boot(void) {}\n"
