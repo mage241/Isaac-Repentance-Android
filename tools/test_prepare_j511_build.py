@@ -36,6 +36,32 @@ class J511OverlayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             MODULE.validate_host_address_audit(report, "b" * 64)
 
+    def test_staging_directory_must_be_outside_upstream_checkout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            upstream = root / "upstream"
+            upstream.mkdir()
+            safe_out = root / "android-build" / "j511"
+            self.assertEqual(
+                MODULE.validate_staging_paths(upstream, safe_out),
+                safe_out / "host-overlay",
+            )
+            with self.assertRaisesRegex(ValueError, "outside the upstream checkout"):
+                MODULE.validate_staging_paths(upstream, upstream / "output")
+            with self.assertRaisesRegex(ValueError, "filesystem root"):
+                MODULE.validate_staging_paths(upstream, Path(upstream.anchor))
+
+    def test_staging_overlay_symlink_is_not_replaced(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            upstream = root / "upstream"
+            upstream.mkdir()
+            out = root / "staging"
+            out.mkdir()
+            (out / "host-overlay").symlink_to(root, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                MODULE.validate_staging_paths(upstream, out)
+
     def test_header_selects_generated_j511_layout_and_poison_legacy_only_macros(self):
         original = (
             "before\n"
