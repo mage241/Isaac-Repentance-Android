@@ -60,6 +60,8 @@ def derive(boot: dict, mem: dict, import_data: dict) -> dict:
     tls_present = bool(tls.get("present"))
     tls_template = number(tls.get("rawDataStartVa", 0), "tls.rawDataStartVa") if tls_present else 0
     tls_size = number(tls.get("rawDataBytes", 0), "tls.rawDataBytes") if tls_present else 0
+    if tls_size > 0x400:
+        raise ValueError(f"J511 TLS template ({tls_size} bytes) exceeds the host TLS block (1024 bytes)")
     tls_index = number(tls.get("indexAddrVa", 0), "tls.indexAddrVa") if tls_present else 0
     tls_callbacks = number(tls.get("callbacksAddrVa", 0), "tls.callbacksAddrVa") if tls_present else 0
     callback_list = tls.get("callbacks", []) if tls_present else []
