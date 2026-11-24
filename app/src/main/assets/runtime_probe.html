@@ -30,7 +30,7 @@ const wasmBytes=new Uint8Array([0,97,115,109,1,0,0,0]);
 row('Secure context',window.isSecureContext===true,window.isSecureContext?'HTTPS local origin is secure':'The runtime origin is not a secure context');
 row('WebAssembly API',typeof WebAssembly!=='undefined',typeof WebAssembly!=='undefined'?'WebAssembly API exposed':'WebAssembly unavailable');
 const jspi=typeof WebAssembly!=='undefined'&&typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function';\nrow('WebAssembly JSPI',jspi,jspi?'Suspending and promising APIs exposed':'Required by the current upstream runtime build; this WebView does not expose JSPI');
-row('WebAssembly streaming API',typeof WebAssembly.instantiateStreaming==='function',typeof WebAssembly.instantiateStreaming==='function'?'instantiateStreaming() exposed':'Streaming instantiation unavailable');
+const wasmStreaming=typeof WebAssembly!=='undefined'&&typeof WebAssembly.instantiateStreaming==='function';\nrow('WebAssembly streaming API',wasmStreaming,wasmStreaming?'instantiateStreaming() exposed':'Streaming instantiation unavailable');
 (async()=>{
  try{
   const result=await WebAssembly.instantiate(wasmBytes);
