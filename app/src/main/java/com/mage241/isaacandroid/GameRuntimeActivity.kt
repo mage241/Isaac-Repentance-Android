@@ -127,13 +127,23 @@ class GameRuntimeActivity : Activity() {
                     else -> FileInputStream(file)
                 }
                 val mime = if (isBase64) "text/plain" else mimeType(file.name)
+                // The upstream shipping page appends ?v=<content-hash> to immutable
+                // assets. Honour that contract so WebView can keep large WASM and
+                // archive files in its HTTP cache across launches instead of rereading
+                // hundreds of megabytes from app storage on every boot.
+                val version = uri.getQueryParameter("v")
+                val cacheControl = if (!isBase64 && !version.isNullOrBlank()) {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-cache"
+                }
                 WebResourceResponse(
                     mime,
                     if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "UTF-8" else null,
                     200,
                     "OK",
                     mapOf(
-                        "Cache-Control" to "no-cache",
+                        "Cache-Control" to cacheControl,
                         "Access-Control-Allow-Origin" to "https://isaac.local",
                         "X-Content-Type-Options" to "nosniff"
                     ),
