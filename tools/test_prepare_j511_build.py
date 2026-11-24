@@ -16,14 +16,25 @@ SPEC.loader.exec_module(MODULE)
 
 class J511OverlayTests(unittest.TestCase):
     def test_host_address_audit_blocks_unreviewed_j460_literals(self):
-        report = {"occurrences": [
-            {"classification": "inside-j511-function"},
-            {"classification": "outside-j511-image-or-unmapped"},
-        ]}
+        digest = "a" * 64
+        report = {
+            "executableSha256": digest,
+            "occurrences": [
+                {"classification": "inside-j511-function"},
+                {"classification": "outside-j511-image-or-unmapped"},
+            ],
+        }
         with self.assertRaisesRegex(ValueError, "Refusing to link"):
-            MODULE.validate_host_address_audit(report)
-        self.assertEqual(MODULE.validate_host_address_audit(report, True), 2)
-        self.assertEqual(MODULE.validate_host_address_audit({"occurrences": []}), 0)
+            MODULE.validate_host_address_audit(report, digest)
+        self.assertEqual(MODULE.validate_host_address_audit(report, digest, True), 2)
+        self.assertEqual(
+            MODULE.validate_host_address_audit(
+                {"executableSha256": digest, "occurrences": []}, digest
+            ),
+            0,
+        )
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            MODULE.validate_host_address_audit(report, "b" * 64)
 
     def test_header_selects_generated_j511_layout_and_poison_legacy_only_macros(self):
         original = (
