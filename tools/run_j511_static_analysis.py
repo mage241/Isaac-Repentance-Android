@@ -216,6 +216,22 @@ def main() -> int:
                 env, workspace,
             )
 
+            boot_config_rc = 1
+            if boot_rc == 0 and mem_rc == 0 and lift_metadata_rc == 0:
+                boot_config_rc = run(
+                    "J511 derived boot layout",
+                    [
+                        args.python,
+                        str(Path(__file__).resolve().with_name("generate_j511_boot_config.py")),
+                        "--boot-tables", str(out / "host" / "boot-tables.json"),
+                        "--memimage", str(out / "host" / "memimage.json"),
+                        "--imports", str(out / "lift-inputs" / "imports.json"),
+                        "--out", str(out / "host" / "j511_boot_config.h"),
+                        "--json-out", str(out / "host" / "j511_boot_config.json"),
+                    ],
+                    env, workspace,
+                )
+
             patch_audit_rc = None
             if functions_path is not None:
                 if index_rc == 0 and index_dst.is_file():
@@ -265,6 +281,7 @@ def main() -> int:
                     "liftMetadata": lift_metadata_rc,
                     "bootTables": boot_rc,
                     "memoryImage": mem_rc,
+                    "bootConfig": boot_config_rc,
                     "liftPatchAudit": patch_audit_rc,
                     "hostAddressAudit": host_audit_rc,
                 },
@@ -273,6 +290,7 @@ def main() -> int:
                     "PE index is newly generated from this J511 executable.",
                     "Boot-table extraction uses the upstream CRT startup heuristic; inspect its output and checks.",
                     "Import shim classifications are not generated here because upstream J460 address-based verdicts are not safe to reuse.",
+                    "J511 boot config derives image, heap, stack, TLS, CRT initializer and IAT layout from this executable; it is not yet wired into the upstream host build.",
                     "If --functions is supplied, J460 lift-patch anchors are compared to J511 instructions/functions; none are approved for automatic application.",
                     "These artifacts do not constitute a playable runtime.",
                 ],
@@ -283,7 +301,7 @@ def main() -> int:
             )
             print("\nSummary:")
             print(json.dumps(summary, indent=2))
-            required_codes = [index_rc, imports_rc, lift_metadata_rc, boot_rc, mem_rc]
+            required_codes = [index_rc, imports_rc, lift_metadata_rc, boot_rc, mem_rc, boot_config_rc]
             if patch_audit_rc is not None:
                 required_codes.append(patch_audit_rc)
             if host_audit_rc is not None:
