@@ -114,3 +114,15 @@ The native runtime is divided into independently testable layers:
 **N0 planning started. N1 not yet proven. The native JNI host is a smoke-test scaffold, not a game runtime.**
 
 The immediate next step is to add device capability reporting and then prove a 32-bit Windows execution path on the actual Android device before implementing the game-facing APIs.
+
+## N2 progress — versioned JNI host
+
+The Android host now exposes a small versioned JNI contract:
+- `nativeApiVersion()` reports API version 1.
+- `nativeInitialize()` marks the host initialized and returns an explicit status.
+- `nativeStatus()` reports the current host state.
+- `nativeShutdown()` clears the host state.
+
+The launcher checks the API version before initialization. The native state is idempotent and uses an atomic flag so future worker-thread integration has a defined state boundary.
+
+**This remains lifecycle scaffolding only.** There is no CPU emulator, PE loader, Wine/Win32 layer, graphics backend, or game execution in this commit. The next meaningful proof is still a separately built original x86 test workload running through a selected backend on the target phone.
