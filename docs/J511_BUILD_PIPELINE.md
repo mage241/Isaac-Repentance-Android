@@ -44,7 +44,7 @@ python tools/run_j511_static_analysis.py \
   --functions ../the-browsing-of-isaac/output/j511/variant-a/export/functions.jsonl
 ```
 
-The tool writes a hash-keyed PE index, import reachability report, trap-only import/shim metadata, boot-table and memory-image reports, a derived J511 boot-layout header/JSON, and J460 patch/host-address audit reports. Review `build/j511-analysis/j511-static-analysis-summary.json` and every audit report; a zero exit code means the analysis stages completed, not that the boot layout or host implementation is proven correct.
+The tool writes a hash-keyed PE index, import reachability report, trap-only import/shim metadata, boot-table and memory-image reports, a derived J511 boot-layout header/JSON, and J460 patch/host-address audit reports. The host-address audit is fingerprinted with the exact J511 executable SHA-256. Review `build/j511-analysis/j511-static-analysis-summary.json` and every audit report; a zero exit code means the analysis stages completed, not that the boot layout or host implementation is proven correct.
 
 ## 3. Lift J511 code to C
 
@@ -86,9 +86,9 @@ It also requires the J511 host-address audit. If inherited J460 guest-address li
 ## Current hard blockers after the C lift
 
 1. **Import/ABI layer:** every J511 import is deliberately marked `UNKNOWN-PURGE` / `UNIMPLEMENTED`. The generated shims trap. They are scaffolding, not implementations.
-2. **Host/boot integration:** the derived `j511_boot_config.h` is not yet wired into the upstream host build. J511 TLS, CRT initialization, Win32 behavior, graphics/audio, and dynamic imports still need implementation and tests.
+2. **Host/boot integration:** a private overlay now wires the generated `j511_boot_config.h` into the host header, removes the J460 TLS template constants, and isolates J511 build outputs. This is only initial plumbing; CRT startup, TLS semantics, Win32 behavior, graphics/audio, and dynamic imports still need J511-specific implementation and tests.
 3. **Semantic lift patches:** J460 patches are audited as evidence only. Matching addresses or function shapes are not proof that a patch is safe to reuse.
-4. **WebAssembly link:** the upstream `build_boot.py` still applies J460-specific lift patches by default and assumes the upstream boot layout. Do not treat `--web --fast` as a J511 build switch.
+4. **WebAssembly link:** a J511 wrapper now invokes the upstream linker with J460 semantic lift patches disabled and blocks on unreviewed inherited host-address literals. The wrapper has not yet been run against a completed J511 Ghidra export/lift, so a successful link remains unproven.
 5. **Android validation:** no J511 WASM boot, title screen, gameplay, saves, audio, touch input, or mod compatibility has been demonstrated yet.
 
 The Android APK workflow only verifies the Android host project. A successful APK build is not evidence that the game runtime is playable.
