@@ -271,6 +271,15 @@ def main() -> int:
                     host_audit_rc = 1
                     print("Skipping host address audit: J511 index or memory image is missing.", file=sys.stderr)
 
+            if host_audit_rc == 0:
+                host_audit_path = out / "host-address-audit.json"
+                host_audit = json.loads(host_audit_path.read_text(encoding="utf-8"))
+                host_audit["executableSha256"] = digest
+                host_audit["variant"] = variant
+                host_audit_path.write_text(
+                    json.dumps(host_audit, indent=2) + "\\n", encoding="utf-8"
+                )
+
             summary = {
                 "variant": variant,
                 "sha256": digest,
