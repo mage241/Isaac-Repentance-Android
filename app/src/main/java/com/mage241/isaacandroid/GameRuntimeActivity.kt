@@ -88,7 +88,7 @@ class GameRuntimeActivity : Activity() {
         ): WebResourceResponse? {
             val url = request?.url ?: return null
             if (url.host != "isaac.local") return errorResponse(403, "Blocked")
-            return serve(url)
+            return serve(url, request.method, request.requestHeaders)
         }
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -96,10 +96,62 @@ class GameRuntimeActivity : Activity() {
             return url.host != "isaac.local"
         }
 
-        private fun serve(uri: Uri): WebResourceResponse {
+        private data class ByteRange(val start: Long, val endInclusive: Long) {
+            val length: Long get() = endInclusive - start + 1
+        }
+
+        private fun parseRange(header: String?, size: Long): ByteRange? {
+            if (header.isNullOrBlank() || !header.startsWith("bytes=") || header.contains(",")) return null
+            val spec = header.removePrefix("bytes=").trim()
+            val dash = spec.indexOf('-')
+            if (dash < 0) return null
+            val left = spec.substring(0, dash).trim()
+            val right = spec.substring(dash + 1).trim()
+            if (size <= 0) return null
+
+            val start: Long
+            val end: Long
+            if (left.isEmpty()) {
+                val suffix = right.toLongOrNull()?.takeIf { it > 0 } ?: return null
+                start = (size - suffix).coerceAtLeast(0L)
+                end = size - 1
+            } else {
+                start = left.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+                end = if (right.isEmpty()) size - 1 else right.toLongOrNull() ?: return null
+                if (end < start || start >= size) return null
+            }
+            return ByteRange(start, minOf(end, size - 1))
+        }
+
+        private fun rangeError(size: Long): WebResourceResponse = WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            416,
+            "Range Not Satisfiable",
+            mapOf(
+                "Cache-Control" to "no-store",
+                "Accept-Ranges" to "bytes",
+                "Content-Range" to "bytes */$size"
+            ),
+            ByteArrayInputStream(ByteArray(0))
+        )
+
+        private fun serve(
+            uri: Uri,
+            method: String,
+            requestHeaders: Map<String, String>
+        ): WebResourceResponse {
             return try {
+                if (method != "GET" && method != "HEAD") {
+                    return WebResourceResponse(
+                        "text/plain", "UTF-8", 405, "Method Not Allowed",
+                        mapOf("Allow" to "GET, HEAD", "Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+
                 val relative = Uri.decode(uri.encodedPath ?: "/").removePrefix("/").ifBlank { "play.html" }
-                if (relative.split('/').any { it == ".." } || relative.contains('\\')) {
+                if (relative.split('/').any { it == ".." } || relative.contains('\\\\')) {
                     return errorResponse(403, "Blocked path")
                 }
                 val file = File(root, relative).canonicalFile
@@ -110,6 +162,41 @@ class GameRuntimeActivity : Activity() {
 
                 val offset = uri.getQueryParameter("off")?.toLongOrNull()
                 val length = uri.getQueryParameter("len")?.toLongOrNull()
+                val isBase64 = uri.getQueryParameter("b64") == "1"
+                val version = uri.getQueryParameter("v")
+                val headers = mutableMapOf(
+                    "Accept-Ranges" to "bytes",
+                    "X-Content-Type-Options" to "nosniff",
+                    "Access-Control-Allow-Origin" to "https://isaac.local",
+                    "Cross-Origin-Resource-Policy" to "same-origin",
+                    "Cache-Control" to if (!isBase64 && !version.isNullOrBlank()) {
+                        "public, max-age=31536000, immutable"
+                    } else {
+                        "no-cache"
+                    }
+                )
+
+                // Match the upstream host's HTTP range contract. The reader Worker
+                // checks for 206 + Content-Range; returning the whole archive as 200
+                // is a valid fallback, but needlessly reads huge files into memory.
+                val rangeHeader = requestHeaders.entries.firstOrNull {
+                    it.key.equals("Range", ignoreCase = true)
+                }?.value
+                if (offset == null && !isBase64 && !rangeHeader.isNullOrBlank()) {
+                    val range = parseRange(rangeHeader, file.length()) ?: return rangeError(file.length())
+                    headers["Content-Range"] = "bytes ${range.start}-${range.endInclusive}/${file.length()}"
+                    headers["Content-Length"] = range.length.toString()
+                    return WebResourceResponse(
+                        mimeType(file.name),
+                        if (mimeType(file.name).startsWith("text/") || mimeType(file.name).contains("javascript") || mimeType(file.name).contains("json")) "UTF-8" else null,
+                        206,
+                        "Partial Content",
+                        headers,
+                        if (method == "HEAD") ByteArrayInputStream(ByteArray(0))
+                        else FileSliceInputStream(file, range.start, range.length)
+                    )
+                }
+
                 val bytes = if (offset != null) {
                     if (offset < 0 || length == null || length < 0 || length > 16L * 1024L * 1024L) {
                         return errorResponse(400, "Invalid byte range")
@@ -119,34 +206,29 @@ class GameRuntimeActivity : Activity() {
                     null
                 }
 
-                val isBase64 = uri.getQueryParameter("b64") == "1"
                 val stream = when {
+                    method == "HEAD" -> ByteArrayInputStream(ByteArray(0))
                     isBase64 && bytes != null -> ByteArrayInputStream(Base64.encode(bytes, Base64.NO_WRAP))
                     isBase64 -> base64Stream(FileInputStream(file))
                     bytes != null -> ByteArrayInputStream(bytes)
                     else -> FileInputStream(file)
                 }
                 val mime = if (isBase64) "text/plain" else mimeType(file.name)
-                // The upstream shipping page appends ?v=<content-hash> to immutable
-                // assets. Honour that contract so WebView can keep large WASM and
-                // archive files in its HTTP cache across launches instead of rereading
-                // hundreds of megabytes from app storage on every boot.
-                val version = uri.getQueryParameter("v")
-                val cacheControl = if (!isBase64 && !version.isNullOrBlank()) {
-                    "public, max-age=31536000, immutable"
-                } else {
-                    "no-cache"
+                if (isBase64) {
+                    headers["Content-Type"] = "text/plain; charset=utf-8"
                 }
+                val contentLength = when {
+                    bytes != null -> if (isBase64) ((bytes.size + 2L) / 3L) * 4L else bytes.size.toLong()
+                    isBase64 -> ((file.length() + 2L) / 3L) * 4L
+                    else -> file.length()
+                }
+                headers["Content-Length"] = contentLength.toString()
                 WebResourceResponse(
                     mime,
                     if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "UTF-8" else null,
                     200,
                     "OK",
-                    mapOf(
-                        "Cache-Control" to cacheControl,
-                        "Access-Control-Allow-Origin" to "https://isaac.local",
-                        "X-Content-Type-Options" to "nosniff"
-                    ),
+                    headers,
                     stream
                 )
             } catch (_: Exception) {
@@ -154,6 +236,34 @@ class GameRuntimeActivity : Activity() {
             }
         }
 
+        /** Reads a bounded file range without buffering an entire archive in RAM. */
+        private class FileSliceInputStream(file: File, offset: Long, length: Long) : InputStream() {
+            private val input = RandomAccessFile(file, "r")
+            private var remaining = length
+
+            init {
+                input.seek(offset)
+            }
+
+            override fun read(): Int {
+                if (remaining <= 0) return -1
+                val value = input.read()
+                if (value >= 0) remaining--
+                return value
+            }
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (remaining <= 0) return -1
+                if (length == 0) return 0
+                val count = input.read(buffer, offset, minOf(length.toLong(), remaining).toInt())
+                if (count > 0) remaining -= count
+                return count
+            }
+
+            override fun close() {
+                input.close()
+            }
+        }
 
         /**
          * The upstream host uses synchronous XHR and expects base64 text. Stream
