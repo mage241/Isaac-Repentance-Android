@@ -24,6 +24,7 @@ object NativeRuntime {
     private external fun nativeInitialize(): String
     private external fun nativeShutdown()
     private external fun nativeStatus(): String
+    private external fun nativeInspectExecutable(bytes: ByteArray): String
 
     fun initialize(): String = loadError?.let { "Native host unavailable: $it" }
         ?: runCatching {
@@ -35,6 +36,11 @@ object NativeRuntime {
             }
         }.getOrElse {
             "Native host error: ${it.message ?: "unknown error"}"
+        }
+
+    fun inspectExecutable(bytes: ByteArray): String = loadError?.let { "Native inspector unavailable: $it" }
+        ?: runCatching { nativeInspectExecutable(bytes) }.getOrElse {
+            "Native inspector error: ${it.message ?: "unknown error"}"
         }
 
     fun shutdown() {
