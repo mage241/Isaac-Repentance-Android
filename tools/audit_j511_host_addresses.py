@@ -35,6 +35,19 @@ def load_functions(path: Path) -> list[dict]:
     return sorted(rows, key=lambda row: row["start"])
 
 
+def hash_host_sources(root: Path) -> str:
+    digest = __import__("hashlib").sha256()
+    files = sorted(
+        path for path in root.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".c", ".h"}
+    )
+    for path in files:
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
 def scan(upstream: Path, functions: list[dict], index: sqlite3.Connection,
          memimage: dict) -> dict:
     image_base = int(memimage["imageBase"])
@@ -106,6 +119,7 @@ def scan(upstream: Path, functions: list[dict], index: sqlite3.Connection,
         "purpose": "Triage inherited guest virtual-address literals in upstream host C against J511 analysis.",
         "imageBase": f"0x{image_base:08x}",
         "imageEnd": f"0x{image_end:08x}",
+        "hostSourceSha256": hash_host_sources(root),
         "totalAddressOccurrences": len(occurrences),
         "uniqueAddressLiterals": len({row["address"] for row in occurrences}),
         "filesWithAddressLiterals": len(by_file),
