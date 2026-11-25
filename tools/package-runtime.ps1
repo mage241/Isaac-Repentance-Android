@@ -47,7 +47,8 @@ foreach ($entry in $index) {
         throw "instance_index.json contains an entry without a path."
     }
     $relative = ([string]$entry.p).Replace("/", [IO.Path]::DirectorySeparatorChar)
-    if ($relative.Split([IO.Path]::DirectorySeparatorChar) -contains "..") {
+    if ([IO.Path]::IsPathRooted($relative) -or $relative.Contains(":") -or
+        $relative.Split([IO.Path]::DirectorySeparatorChar) -contains "..") {
         throw "instance_index.json contains an unsafe path: $($entry.p)"
     }
     $file = Join-Path $instanceDir $relative
