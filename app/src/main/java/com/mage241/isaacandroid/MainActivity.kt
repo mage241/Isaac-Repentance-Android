@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 14)
         }
-        val gameButton = makeButton("SELECT ORIGINAL GAME FOLDER") { chooseGame.launch(null) }
+        val prototypeButton = makeButton("PLAY NATIVE TEST ROOM") {\n            startActivity(android.content.Intent(this, PrototypeGameActivity::class.java))\n        }\n        val gameButton = makeButton("SELECT ORIGINAL GAME FOLDER") { chooseGame.launch(null) }
         importButton = makeButton("IMPORT BUILT GAME RUNTIME (.ZIP)") {
             chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
         }
@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
-        listOf(heading, status, gameButton, importButton, launchButton, modsButton, probeButton, note).forEach {
+        listOf(heading, status, prototypeButton, gameButton, importButton, launchButton, modsButton, probeButton, note).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
