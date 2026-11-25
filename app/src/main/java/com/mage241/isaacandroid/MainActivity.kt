@@ -65,7 +65,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 14)
         }
-        val prototypeButton = makeButton("PLAY NATIVE TEST ROOM") {\n            startActivity(android.content.Intent(this, PrototypeGameActivity::class.java))\n        }\n        val gameButton = makeButton("SELECT ORIGINAL GAME FOLDER") { chooseGame.launch(null) }
+        val prototypeButton = makeButton("PLAY NATIVE TEST ROOM") {
+            startActivity(android.content.Intent(this, PrototypeGameActivity::class.java))
+        }
+        val gameButton = makeButton("SELECT ORIGINAL GAME FOLDER") { chooseGame.launch(null) }
         importButton = makeButton("IMPORT BUILT GAME RUNTIME (.ZIP)") {
             chooseRuntimeZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
         }
@@ -143,7 +146,8 @@ class MainActivity : AppCompatActivity() {
         val runtimeReady = GameRuntimeStore.isInstalled(this)
         val runtime = if (runtimeReady) "Runtime: imported and ready"
             else "Runtime: not imported"
-        status.text = "$game\n$runtime"
+        status.text = "$game
+$runtime"
         launchButton.isEnabled = runtimeReady
     }
 }
