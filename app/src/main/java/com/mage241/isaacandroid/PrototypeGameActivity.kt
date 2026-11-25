@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
@@ -12,9 +13,8 @@ import android.view.WindowManager
 import kotlin.math.*
 
 /**
- * First native Android gameplay slice.
- * This is an original prototype of the room/combat loop, not yet Repentance+.
- * It uses Canvas primitives so it has no runtime, emulator, or external engine.
+ * Native Android room prototype.
+ * Original placeholder artwork; no proprietary game assets are bundled.
  */
 class PrototypeGameActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,18 +23,18 @@ class PrototypeGameActivity : Activity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         setContentView(PrototypeRoomView(this))
     }
 }
 
 private class PrototypeRoomView(context: android.content.Context) : View(context) {
-    private data class Enemy(var x: Float, var y: Float, var hp: Int = 3, var hitFlash: Float = 0f)
+    private data class Enemy(var x: Float, var y: Float, var hp: Int = 3, var hitFlash: Float = 0f, var phase: Float = 0f)
     private data class Tear(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float = 1.4f)
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val enemies = mutableListOf<Enemy>()
     private val tears = mutableListOf<Tear>()
     private var playerX = 0f
@@ -54,36 +54,43 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var hp = 6
     private var score = 0
     private var lastTime = 0L
+    private var elapsed = 0f
     private var roomW = 0f
     private var roomH = 0f
     private var room = RectF()
     private var gameOver = false
     private var wave = 1
-    private var spawnTimer = 0f
+
+    private val unit get() = min(roomW, roomH) / 240f
+    private fun color(value: Long) = value.toInt()
+    private fun fill(c: Canvas, value: Long) { p.style = Paint.Style.FILL; p.color = color(value); p.strokeWidth = 1f }
+    private fun stroke(c: Canvas, value: Long, width: Float) { p.style = Paint.Style.STROKE; p.color = color(value); p.strokeWidth = width }
+    private fun rect(c: Canvas, l: Float, t: Float, r: Float, b: Float, col: Long) { fill(c, col); c.drawRect(l, t, r, b, p) }
+    private fun oval(c: Canvas, l: Float, t: Float, r: Float, b: Float, col: Long) { fill(c, col); c.drawOval(l, t, r, b, p) }
 
     init {
         isFocusable = true
-        contentDescription = "Playable top-down room prototype. Drag left side to move and right side to aim and shoot."
+        contentDescription = "Playable native room prototype. Drag the left side to move and the right side to aim and shoot."
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         roomW = w.toFloat()
         roomH = h.toFloat()
-        room = RectF(w * .08f, h * .09f, w * .92f, h * .88f)
-        playerX = w * .5f
-        playerY = h * .52f
+        room = RectF(w * .075f, h * .105f, w * .925f, h * .89f)
+        playerX = room.centerX()
+        playerY = room.centerY()
         if (enemies.isEmpty()) spawnWave()
     }
 
     private fun spawnWave() {
-        val count = min(2 + wave, 8)
+        val count = min(2 + wave, 7)
         repeat(count) { i ->
             val angle = (i.toFloat() / count) * (PI * 2.0)
-            val radius = min(room.width(), room.height()) * .30f
+            val radius = min(room.width(), room.height()) * .31f
             enemies.add(Enemy(
-                (room.centerX() + cos(angle).toFloat() * radius).coerceIn(room.left + 30f, room.right - 30f),
-                (room.centerY() + sin(angle).toFloat() * radius).coerceIn(room.top + 30f, room.bottom - 30f),
-                2 + wave / 3
+                (room.centerX() + cos(angle).toFloat() * radius).coerceIn(room.left + 25f * unit, room.right - 25f * unit),
+                (room.centerY() + sin(angle).toFloat() * radius).coerceIn(room.top + 25f * unit, room.bottom - 25f * unit),
+                2 + wave / 3, phase = i * .9f
             ))
         }
     }
@@ -91,8 +98,9 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val now = System.nanoTime()
-        val dt = if (lastTime == 0L) 0.016f else ((now - lastTime) / 1_000_000_000f).coerceIn(0f, 0.04f)
+        val dt = if (lastTime == 0L) .016f else ((now - lastTime) / 1_000_000_000f).coerceIn(0f, .04f)
         lastTime = now
+        elapsed += dt
         if (!gameOver) update(dt)
         drawRoom(canvas)
         drawActors(canvas)
@@ -104,244 +112,275 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private fun update(dt: Float) {
         fireCooldown = max(0f, fireCooldown - dt)
         invulnerable = max(0f, invulnerable - dt)
-        spawnTimer += dt
-
         val speed = min(roomW, roomH) * .43f
-        playerX = (playerX + moveX * speed * dt).coerceIn(room.left + 22f, room.right - 22f)
-        playerY = (playerY + moveY * speed * dt).coerceIn(room.top + 22f, room.bottom - 22f)
+        playerX = (playerX + moveX * speed * dt).coerceIn(room.left + 15f * unit, room.right - 15f * unit)
+        playerY = (playerY + moveY * speed * dt).coerceIn(room.top + 15f * unit, room.bottom - 15f * unit)
 
         if (aimPointer != -1 && fireCooldown <= 0f) {
             val len = hypot(aimX, aimY).coerceAtLeast(.001f)
             val nx = aimX / len
             val ny = aimY / len
             val tearSpeed = min(roomW, roomH) * 1.0f
-            tears.add(Tear(playerX + nx * 20f, playerY + ny * 20f, nx * tearSpeed, ny * tearSpeed))
+            tears.add(Tear(playerX + nx * 15f * unit, playerY + ny * 15f * unit, nx * tearSpeed, ny * tearSpeed))
             fireCooldown = .22f
         }
 
         val enemySpeed = min(roomW, roomH) * (.10f + wave * .008f)
-        enemies.forEach { enemy ->
-            val dx = playerX - enemy.x
-            val dy = playerY - enemy.y
+        enemies.forEach { e ->
+            val dx = playerX - e.x
+            val dy = playerY - e.y
             val d = hypot(dx, dy).coerceAtLeast(.001f)
-            enemy.x += dx / d * enemySpeed * dt
-            enemy.y += dy / d * enemySpeed * dt
-            enemy.hitFlash = max(0f, enemy.hitFlash - dt)
-            if (d < 27f && invulnerable <= 0f) {
+            e.x += dx / d * enemySpeed * dt
+            e.y += dy / d * enemySpeed * dt
+            e.hitFlash = max(0f, e.hitFlash - dt)
+            e.phase += dt * 4f
+            if (d < 22f * unit && invulnerable <= 0f) {
                 hp--
                 invulnerable = .85f
                 if (hp <= 0) gameOver = true
             }
         }
 
-        val iterator = tears.iterator()
-        while (iterator.hasNext()) {
-            val tear = iterator.next()
+        val ti = tears.iterator()
+        while (ti.hasNext()) {
+            val tear = ti.next()
             tear.x += tear.vx * dt
             tear.y += tear.vy * dt
             tear.life -= dt
             var hit = false
-            val enemyIterator = enemies.iterator()
-            while (enemyIterator.hasNext()) {
-                val enemy = enemyIterator.next()
-                if (hypot(tear.x - enemy.x, tear.y - enemy.y) < 22f) {
-                    enemy.hp--
-                    enemy.hitFlash = .12f
+            val ei = enemies.iterator()
+            while (ei.hasNext()) {
+                val e = ei.next()
+                if (hypot(tear.x - e.x, tear.y - e.y) < 20f * unit) {
+                    e.hp--
+                    e.hitFlash = .13f
                     hit = true
-                    if (enemy.hp <= 0) {
-                        enemyIterator.remove()
-                        score += 10
-                    }
+                    if (e.hp <= 0) { ei.remove(); score += 10 }
                     break
                 }
             }
-            if (hit || tear.life <= 0f || !room.contains(tear.x, tear.y)) iterator.remove()
+            if (hit || tear.life <= 0f || !room.contains(tear.x, tear.y)) ti.remove()
         }
-
-        if (enemies.isEmpty()) {
-            wave++
-            spawnTimer = 0f
-            spawnWave()
-        }
+        if (enemies.isEmpty()) { wave++; spawnWave() }
     }
 
     private fun drawRoom(c: Canvas) {
-        c.drawColor(0xFF15131A.toInt())
-        paint.color = 0xFF28232B.toInt()
-        c.drawRoundRect(room, 12f, 12f, paint)
-        paint.color = 0xFF453B3D.toInt()
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 5f
-        c.drawRoundRect(room, 12f, 12f, paint)
-        paint.style = Paint.Style.FILL
-        // Floor tiles
-        paint.color = 0x183F3435
-        val tile = min(roomW, roomH) * .075f
-        var x = room.left + tile
-        while (x < room.right) {
-            c.drawLine(x, room.top, x, room.bottom, paint)
-            x += tile
-        }
-        var y = room.top + tile
+        c.drawColor(color(0xFF100E13))
+        val u = unit
+        // Dark outer frame and worn stone wall.
+        rect(c, room.left - 9*u, room.top - 9*u, room.right + 9*u, room.bottom + 9*u, 0xFF17141A)
+        rect(c, room.left - 7*u, room.top - 7*u, room.right + 7*u, room.bottom + 7*u, 0xFF514344)
+        rect(c, room.left - 3*u, room.top - 3*u, room.right + 3*u, room.bottom + 3*u, 0xFF30272B)
+        rect(c, room.left, room.top, room.right, room.bottom, 0xFF75615A)
+
+        // Uneven stone floor tiles, grout and alternating warm/cool patches.
+        val tile = 30f * u
+        var row = 0
+        var y = room.top
         while (y < room.bottom) {
-            c.drawLine(room.left, y, room.right, y, paint)
+            var col = 0
+            var x = room.left
+            while (x < room.right) {
+                val shade = if ((row + col) % 2 == 0) 0xFF88766B else 0xFF806E65
+                rect(c, x + .7f*u, y + .7f*u, min(x + tile - .7f*u, room.right), min(y + tile - .7f*u, room.bottom), shade)
+                // Small deterministic scuffs and damp marks add texture without bitmaps.
+                val seed = (row * 37 + col * 19) % 11
+                if (seed == 2 || seed == 7) {
+                    oval(c, x + tile*.25f, y + tile*.30f, x + tile*.55f, y + tile*.43f, 0x24704C49)
+                }
+                if (seed == 5) {
+                    stroke(c, 0x36504443, .8f*u)
+                    c.drawLine(x + tile*.25f, y + tile*.55f, x + tile*.42f, y + tile*.72f, p)
+                    c.drawLine(x + tile*.42f, y + tile*.72f, x + tile*.62f, y + tile*.66f, p)
+                }
+                x += tile
+                col++
+            }
             y += tile
+            row++
         }
-        // Door openings
-        paint.color = 0xFF17151B.toInt()
-        c.drawRect(room.centerX() - 24f, room.top - 5f, room.centerX() + 24f, room.top + 7f, paint)
-        c.drawRect(room.centerX() - 24f, room.bottom - 7f, room.centerX() + 24f, room.bottom + 5f, paint)
-        c.drawRect(room.left - 5f, room.centerY() - 24f, room.left + 7f, room.centerY() + 24f, paint)
-        c.drawRect(room.right - 7f, room.centerY() - 24f, room.right + 5f, room.centerY() + 24f, paint)
+        // Room inner bevel.
+        stroke(c, 0xFFB39A85, 2f*u)
+        c.drawRect(room.left + 2*u, room.top + 2*u, room.right - 2*u, room.bottom - 2*u, p)
+        stroke(c, 0xFF51413F, 2f*u)
+        c.drawRect(room.left + 5*u, room.top + 5*u, room.right - 5*u, room.bottom - 5*u, p)
+
+        // Four doorways with recessed dark openings and stone lintels.
+        val dw = 34f*u
+        val dh = 13f*u
+        val cx = room.centerX()
+        val cy = room.centerY()
+        rect(c, cx-dw/2, room.top-7*u, cx+dw/2, room.top+5*u, 0xFF151116)
+        rect(c, cx-dw/2-2*u, room.top-8*u, cx+dw/2+2*u, room.top-5*u, 0xFFB0957D)
+        rect(c, cx-dw/2, room.bottom-5*u, cx+dw/2, room.bottom+7*u, 0xFF151116)
+        rect(c, cx-dw/2-2*u, room.bottom+5*u, cx+dw/2+2*u, room.bottom+8*u, 0xFFB0957D)
+        rect(c, room.left-7*u, cy-dw/2, room.left+5*u, cy+dw/2, 0xFF151116)
+        rect(c, room.left-8*u, cy-dw/2-2*u, room.left-5*u, cy+dw/2+2*u, 0xFFB0957D)
+        rect(c, room.right-5*u, cy-dw/2, room.right+7*u, cy+dw/2, 0xFF151116)
+        rect(c, room.right+5*u, cy-dw/2-2*u, room.right+8*u, cy+dw/2+2*u, 0xFFB0957D)
+
+        // Corner grime and subtle vignette strips.
+        rect(c, room.left, room.top, room.left+10*u, room.top+4*u, 0x24704B43)
+        rect(c, room.right-12*u, room.bottom-5*u, room.right, room.bottom, 0x24704B43)
+    }
+
+    private fun drawIsaac(c: Canvas) {
+        val u = unit
+        val bob = if (abs(moveX)+abs(moveY) > .05f) sin(elapsed*13f)*1.5f*u else sin(elapsed*2.4f)*.5f*u
+        val x = playerX
+        val y = playerY + bob
+        // Ground shadow.
+        oval(c, x-13*u, y+10*u, x+13*u, y+16*u, 0x550D0B0D)
+        // Tiny body and rounded oversized head silhouette.
+        oval(c, x-8*u, y+3*u, x+8*u, y+15*u, 0xFF9B625B)
+        oval(c, x-12*u, y-13*u, x+12*u, y+11*u, 0xFF4A3030)
+        oval(c, x-10.5f*u, y-14*u, x+10.5f*u, y+8*u, if (invulnerable > 0f && (invulnerable*14).toInt()%2==0) 0xFFFFF0D9 else 0xFFE8BFA0)
+        // Face: eyes, brows and small mouth.
+        oval(c, x-5.5f*u, y-4*u, x-2.5f*u, y+1*u, 0xFF33232A)
+        oval(c, x+2.5f*u, y-4*u, x+5.5f*u, y+1*u, 0xFF33232A)
+        oval(c, x-5*u, y-5*u, x-3*u, y-2*u, 0xFFFFFFFF)
+        oval(c, x+3*u, y-5*u, x+5*u, y-2*u, 0xFFFFFFFF)
+        stroke(c, 0xFF8D514D, 1.2f*u)
+        c.drawArc(x-2.5f*u, y+1*u, x+2.5f*u, y+5*u, 10f, 160f, false, p)
+        // Tiny feet.
+        oval(c, x-8*u, y+12*u, x-2*u, y+16*u, 0xFF5B3B3A)
+        oval(c, x+2*u, y+12*u, x+8*u, y+16*u, 0xFF5B3B3A)
+    }
+
+    private fun drawEnemy(c: Canvas, e: Enemy) {
+        val u = unit
+        val bob = sin(e.phase)*1.2f*u
+        val x=e.x; val y=e.y+bob
+        oval(c, x-13*u, y+9*u, x+13*u, y+15*u, 0x550D0B0D)
+        val body = if (e.hitFlash > 0f) 0xFFFFE4B4 else 0xFF9B6D70
+        val path = Path().apply {
+            moveTo(x-12*u,y+5*u)
+            cubicTo(x-16*u,y-3*u,x-10*u,y-13*u,x,y-12*u)
+            cubicTo(x+11*u,y-14*u,x+16*u,y-3*u,x+12*u,y+6*u)
+            cubicTo(x+7*u,y+13*u,x-7*u,y+13*u,x-12*u,y+5*u)
+            close()
+        }
+        fill(c, body); c.drawPath(path,p)
+        stroke(c,0xFF50343D,1.8f*u); c.drawPath(path,p); p.style=Paint.Style.FILL
+        oval(c,x-6*u,y-3*u,x-2*u,y+2*u,0xFF30212A)
+        oval(c,x+2*u,y-3*u,x+6*u,y+2*u,0xFF30212A)
+        oval(c,x-4.8f*u,y-3.5f*u,x-3*u,y-1.5f*u,0xFFFFFFFF)
+        oval(c,x+3*u,y-3.5f*u,x+4.8f*u,y-1.5f*u,0xFFFFFFFF)
+        oval(c,x-2*u,y+5*u,x+2*u,y+7*u,0xFF5A343A)
     }
 
     private fun drawActors(c: Canvas) {
-        tears.forEach {
-            paint.color = 0xFF83D8E8.toInt()
-            c.drawCircle(it.x, it.y, 6.5f, paint)
-            paint.color = 0x6683D8E8
-            c.drawCircle(it.x, it.y, 10f, paint)
+        val u=unit
+        tears.forEach { t ->
+            // Teardrop silhouette with highlight.
+            val r=4.5f*u
+            oval(c,t.x-r,t.y-r,t.x+r,t.y+r,0xFF4D9DAE)
+            oval(c,t.x-r*.55f,t.y-r*.55f,t.x+r*.55f,t.y+r*.55f,0xFFB8F0F1)
+            oval(c,t.x-r*.45f,t.y-r*.65f,t.x-r*.1f,t.y-r*.3f,0xFFFFFFFF)
         }
-        enemies.forEach { e ->
-            paint.color = if (e.hitFlash > 0f) 0xFFFFE6A6.toInt() else 0xFFB64E59.toInt()
-            c.drawCircle(e.x, e.y, 17f, paint)
-            paint.color = 0xFF542D3B.toInt()
-            c.drawCircle(e.x - 5f, e.y - 3f, 3f, paint)
-            c.drawCircle(e.x + 5f, e.y - 3f, 3f, paint)
-            paint.color = 0xFF211820.toInt()
-            c.drawCircle(e.x, e.y + 5f, 3f, paint)
-        }
-        paint.color = if (invulnerable > 0f && (invulnerable * 14).toInt() % 2 == 0) 0x88FFFFFF.toInt() else 0xFFFFD6A0.toInt()
-        c.drawCircle(playerX, playerY, 16f, paint)
-        paint.color = 0xFF7D4C50.toInt()
-        c.drawCircle(playerX - 5f, playerY - 3f, 3f, paint)
-        c.drawCircle(playerX + 5f, playerY - 3f, 3f, paint)
+        enemies.forEach { drawEnemy(c,it) }
+        drawIsaac(c)
     }
 
     private fun drawControls(c: Canvas) {
-        if (movePointer != -1) {
-            paint.color = 0x553FA8D5
-            c.drawCircle(moveOriginX, moveOriginY, 52f, paint)
-            paint.color = 0xAA8DDCF0.toInt()
-            c.drawCircle(moveOriginX + moveX * 35f, moveOriginY + moveY * 35f, 19f, paint)
+        val u=unit
+        if (movePointer!=-1) {
+            fill(c,0x553FA8D5); c.drawCircle(moveOriginX,moveOriginY,42*u,p)
+            fill(c,0xAA9BDCEB); c.drawCircle(moveOriginX+moveX*28*u,moveOriginY+moveY*28*u,15*u,p)
         } else {
-            paint.color = 0x224FA6C8
-            c.drawCircle(room.left + 65f, room.bottom - 62f, 37f, paint)
-            paint.color = 0x668DDCF0
-            c.drawCircle(room.left + 65f, room.bottom - 62f, 13f, paint)
+            fill(c,0x183A9DB8); c.drawCircle(room.left+49*u,room.bottom-44*u,29*u,p)
+            fill(c,0x4D9BDCEB); c.drawCircle(room.left+49*u,room.bottom-44*u,10*u,p)
         }
-        if (aimPointer != -1) {
-            paint.color = 0x55E3A16F
-            c.drawCircle(aimOriginX, aimOriginY, 52f, paint)
-            paint.color = 0xAAFFD0A0.toInt()
-            c.drawCircle(aimOriginX + aimX.coerceIn(-1f, 1f) * 35f, aimOriginY + aimY.coerceIn(-1f, 1f) * 35f, 19f, paint)
+        if (aimPointer!=-1) {
+            fill(c,0x55E3A16F); c.drawCircle(aimOriginX,aimOriginY,42*u,p)
+            fill(c,0xAAFFD0A0); c.drawCircle(aimOriginX+aimX.coerceIn(-1f,1f)*28*u,aimOriginY+aimY.coerceIn(-1f,1f)*28*u,15*u,p)
         } else {
-            paint.color = 0x224FA6C8
-            c.drawCircle(room.right - 65f, room.bottom - 62f, 37f, paint)
-            paint.color = 0x66FFD0A0
-            c.drawCircle(room.right - 65f, room.bottom - 62f, 13f, paint)
+            fill(c,0x183A9DB8); c.drawCircle(room.right-49*u,room.bottom-44*u,29*u,p)
+            fill(c,0x4DFFD0A0); c.drawCircle(room.right-49*u,room.bottom-44*u,10*u,p)
         }
     }
 
     private fun drawHud(c: Canvas) {
-        paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-        paint.textSize = 18f
-        paint.color = 0xFFFFE6C2.toInt()
-        c.drawText("TEST ROOM  •  WAVE $wave", room.left, 28f, paint)
-        paint.textSize = 15f
-        c.drawText("HP " + "♥".repeat(hp.coerceAtLeast(0)) + "   SCORE $score", room.right - 180f, 28f, paint)
-        paint.typeface = android.graphics.Typeface.DEFAULT
-        paint.textSize = 12f
-        paint.color = 0xFFB9AEB9.toInt()
-        c.drawText("LEFT: MOVE     RIGHT: AIM + SHOOT", room.left + 8f, room.bottom + 22f, paint)
-        if (gameOver) {
-            paint.color = 0xCC100E14.toInt()
-            c.drawRect(0f, 0f, roomW, roomH, paint)
-            paint.color = 0xFFFFD6A0.toInt()
-            paint.textSize = 34f
-            paint.textAlign = Paint.Align.CENTER
-            c.drawText("ROOM FAILED", roomW / 2f, roomH / 2f - 12f, paint)
-            paint.textSize = 17f
-            c.drawText("Tap anywhere to restart", roomW / 2f, roomH / 2f + 25f, paint)
-            paint.textAlign = Paint.Align.LEFT
+        val u=unit
+        p.typeface=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD)
+        p.textSize=14f*u
+        p.color=color(0xFFFFE8D0)
+        c.drawText("BASEMENT  I",room.left,room.top-13*u,p)
+        p.textAlign=Paint.Align.RIGHT
+        c.drawText("WAVE $wave",room.right,room.top-13*u,p)
+        p.textAlign=Paint.Align.LEFT
+        // Isaac-like compact heart row.
+        for (i in 0 until 6) {
+            val x=room.left+i*15*u
+            val y=room.bottom+17*u
+            val filled=i<hp
+            val heart=Path().apply {
+                moveTo(x,y+5*u)
+                cubicTo(x-10*u,y-2*u,x-4*u,y-9*u,x,y-3*u)
+                cubicTo(x+5*u,y-9*u,x+10*u,y-2*u,x,y+5*u)
+                close()
+            }
+            fill(c,if(filled) 0xFFC95D66 else 0xFF514044); c.drawPath(heart,p)
+            stroke(c,0xFF33252B,1f*u); c.drawPath(heart,p); p.style=Paint.Style.FILL
+        }
+        p.textSize=12f*u
+        p.color=color(0xFFE9D4BE)
+        p.textAlign=Paint.Align.RIGHT
+        c.drawText("¢ $score",room.right,room.bottom+17*u,p)
+        p.textAlign=Paint.Align.LEFT
+        if(gameOver) {
+            fill(c,0xCC100D13); c.drawRect(0f,0f,roomW,roomH,p)
+            p.color=color(0xFFFFD6A0); p.textAlign=Paint.Align.CENTER
+            p.textSize=28f*u; c.drawText("ROOM FAILED",roomW/2f,roomH/2f-10*u,p)
+            p.textSize=14f*u; c.drawText("Tap anywhere to try again",roomW/2f,roomH/2f+18*u,p)
+            p.textAlign=Paint.Align.LEFT
         }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val index = event.actionIndex
-        val x = event.getX(index)
-        val y = event.getY(index)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (gameOver) {
-                    restart()
-                    return true
-                }
-                if (x < width * .5f && movePointer == -1) {
-                    movePointer = event.getPointerId(index)
-                    moveOriginX = x
-                    moveOriginY = y
-                    updateMove(x, y)
-                } else if (aimPointer == -1) {
-                    aimPointer = event.getPointerId(index)
-                    aimOriginX = x
-                    aimOriginY = y
-                    updateAim(x, y)
+        val index=event.actionIndex
+        val x=event.getX(index); val y=event.getY(index)
+        when(event.actionMasked) {
+            MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
+                if(gameOver) { restart(); return true }
+                if(x<width*.5f && movePointer==-1) {
+                    movePointer=event.getPointerId(index); moveOriginX=x; moveOriginY=y; updateMove(x,y)
+                } else if(aimPointer==-1) {
+                    aimPointer=event.getPointerId(index); aimOriginX=x; aimOriginY=y; updateAim(x,y)
                 }
             }
-            MotionEvent.ACTION_MOVE -> {
-                for (i in 0 until event.pointerCount) {
-                    val id = event.getPointerId(i)
-                    if (id == movePointer) updateMove(event.getX(i), event.getY(i))
-                    if (id == aimPointer) updateAim(event.getX(i), event.getY(i))
-                }
+            MotionEvent.ACTION_MOVE -> for(i in 0 until event.pointerCount) {
+                val id=event.getPointerId(i)
+                if(id==movePointer) updateMove(event.getX(i),event.getY(i))
+                if(id==aimPointer) updateAim(event.getX(i),event.getY(i))
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
-                val id = event.getPointerId(index)
-                if (id == movePointer) {
-                    movePointer = -1
-                    moveX = 0f
-                    moveY = 0f
-                }
-                if (id == aimPointer) {
-                    aimPointer = -1
-                }
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
+                val id=event.getPointerId(index)
+                if(id==movePointer) { movePointer=-1; moveX=0f; moveY=0f }
+                if(id==aimPointer) aimPointer=-1
             }
         }
         return true
     }
 
-    private fun updateMove(x: Float, y: Float) {
-        val dx = x - moveOriginX
-        val dy = y - moveOriginY
-        val len = hypot(dx, dy).coerceAtLeast(1f)
-        val scale = min(1f, len / 48f) / len
-        moveX = dx * scale
-        moveY = dy * scale
+    private fun updateMove(x:Float,y:Float) {
+        val dx=x-moveOriginX; val dy=y-moveOriginY
+        val len=hypot(dx,dy).coerceAtLeast(1f)
+        val scale=min(1f,len/(48f*unit))/len
+        moveX=dx*scale; moveY=dy*scale
     }
 
-    private fun updateAim(x: Float, y: Float) {
-        val dx = x - aimOriginX
-        val dy = y - aimOriginY
-        val len = hypot(dx, dy).coerceAtLeast(1f)
-        aimX = dx / len
-        aimY = dy / len
-        if (hypot(dx, dy) < 10f) {
-            aimX = if (x >= width * .5f) 1f else -1f
-            aimY = 0f
-        }
+    private fun updateAim(x:Float,y:Float) {
+        val dx=x-aimOriginX; val dy=y-aimOriginY
+        val len=hypot(dx,dy).coerceAtLeast(1f)
+        aimX=dx/len; aimY=dy/len
+        if(hypot(dx,dy)<10f*unit) { aimX=if(x>=width*.5f) 1f else -1f; aimY=0f }
     }
 
     private fun restart() {
-        enemies.clear()
-        tears.clear()
-        hp = 6
-        score = 0
-        wave = 1
-        gameOver = false
-        playerX = room.centerX()
-        playerY = room.centerY()
-        spawnWave()
-        invalidate()
+        enemies.clear(); tears.clear()
+        hp=6; score=0; wave=1; gameOver=false
+        playerX=room.centerX(); playerY=room.centerY()
+        spawnWave(); invalidate()
     }
 }
