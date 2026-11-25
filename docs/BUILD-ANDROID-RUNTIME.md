@@ -23,7 +23,7 @@ From this Android repository, run PowerShell:
 .\tools\package-runtime.ps1 -DistPath "C:\path\to\the-browsing-of-isaac\.scratch\game-dist"
 ```
 
-By default this writes `isaac-android-runtime.zip` next to the `.scratch` folder. You can choose another destination:
+By default this writes `isaac-android-runtime.zip` inside the `.scratch` folder. You can choose another destination:
 
 ```powershell
 .\tools\package-runtime.ps1 -DistPath "C:\path\to\game-dist" -OutputPath "C:\Builds\isaac-android-runtime.zip"
