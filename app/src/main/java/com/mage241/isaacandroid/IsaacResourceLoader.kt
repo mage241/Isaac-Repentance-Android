@@ -75,7 +75,11 @@ class IsaacResourceLoader(context: Context) {
             visited++
             if (current.file.isDirectory) {
                 if (current.depth < maxDepth) {
-                    current.file.listFiles().forEach { child ->\n                        val childName = child.name.orEmpty()\n                        val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"\n                        queue.add(Node(child, current.depth + 1, childPath))\n                    }
+                    current.file.listFiles().forEach { child ->
+                        val childName = child.name.orEmpty()
+                        val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
+                        queue.add(Node(child, current.depth + 1, childPath))
+                    }
                 } else if (current.file.listFiles().isNotEmpty()) {
                     truncated = true
                 }
@@ -102,7 +106,10 @@ class IsaacResourceLoader(context: Context) {
                 }
                 "anm2" -> {
                     anm2Files++
-                    val normalizedPath = current.relativePath.replace('\\\\', '/').lowercase()\n                    val isCorePlayerAnimation = normalizedPath == "gfx/001.000_player.anm2" ||\n                        normalizedPath == "gfx/001.001_player2.anm2"\n                    if (anm2Documents.size < 32 || isCorePlayerAnimation) {
+                    val normalizedPath = current.relativePath.replace('\\', '/').lowercase()
+                    val isCorePlayerAnimation = normalizedPath == "gfx/001.000_player.anm2" ||
+                        normalizedPath == "gfx/001.001_player2.anm2"
+                    if (anm2Documents.size < 32 || isCorePlayerAnimation) {
                         runCatching {
                             val input = appContext.contentResolver.openInputStream(current.file.uri)
                                 ?: throw IllegalStateException("Cannot open ${current.file.name}")
@@ -139,7 +146,11 @@ class IsaacResourceLoader(context: Context) {
             if (!current.file.isDirectory) continue
             if (current.file.name.equals("resources", true)) return current.file
             if (current.depth < maxDepth) {
-                current.file.listFiles().forEach { child ->\n                    val childName = child.name.orEmpty()\n                    val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"\n                    queue.add(Node(child, current.depth + 1, childPath))\n                }
+                current.file.listFiles().forEach { child ->
+                    val childName = child.name.orEmpty()
+                    val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
+                    queue.add(Node(child, current.depth + 1, childPath))
+                }
             }
         }
         return null
