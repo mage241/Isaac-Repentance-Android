@@ -42,6 +42,12 @@ Java_com_mage241_isaacandroid_NativeEngine_nativeSetInput(
     }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_mage241_isaacandroid_NativeEngine_nativeSetPlayerHealth(JNIEnv*, jobject, jlong handle, jfloat health) {
+    if (auto* game = gameFrom(handle)) return game->world.setPlayerHealth(health) ? JNI_TRUE : JNI_FALSE;
+    return JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_mage241_isaacandroid_NativeEngine_nativeClearRoom(JNIEnv*, jobject, jlong handle) {
     if (auto* game = gameFrom(handle)) game->world.clearRoomEntities();
