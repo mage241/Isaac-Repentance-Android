@@ -10,6 +10,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Native-only launcher. No browser, WebAssembly runtime, or runtime ZIP is used. */
 class MainActivity : AppCompatActivity() {
@@ -17,6 +19,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var inspector: GameDataInspector
     private lateinit var resourceLoader: IsaacResourceLoader
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val inspectionGeneration = AtomicInteger(0)
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -44,6 +48,12 @@ class MainActivity : AppCompatActivity() {
         resourceLoader = IsaacResourceLoader(this)
         buildScreen()
         refreshStatus()
+    }
+
+    override fun onDestroy() {
+        inspectionGeneration.incrementAndGet()
+        ioExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun buildScreen() {
@@ -93,91 +103,52 @@ class MainActivity : AppCompatActivity() {
         Button(this).apply { text = label; setOnClickListener { action() } }
 
     private fun onGameFolderSelected(uri: Uri) {
+        saveSelectedFolder(uri)
+        validateSelectedFolder(uri, "Checking selected game folder…")
+    }
+
+    private fun onAssetsFolderSelected(uri: Uri) {
+        saveSelectedFolder(uri)
+        validateSelectedFolder(uri, "Checking selected asset folder…")
+    }
+
+    private fun saveSelectedFolder(uri: Uri) {
         persistReadPermission(uri)
         installManager.saveGameFolder(uri)
-        refreshStatus()
-        val valid = installManager.looksLikeGameFolder(uri)
+        status.text = "Folder linked. Checking its structure in the background…"
         Toast.makeText(
             this,
-            if (valid) "Game data folder saved." else "Folder saved. It will need validation by the native resource loader.",
+            "Folder linked. Files stay in their original location; nothing is copied.",
             Toast.LENGTH_LONG
         ).show()
     }
 
-    private fun onAssetsFolderSelected(uri: Uri) {
-        // Save immediately; never enumerate a large SAF tree on the main thread.
-        persistReadPermission(uri)
-        installManager.saveGameFolder(uri)
-        status.text = "Assets folder selected. Checking its structure in the background…"
-        Toast.makeText(this, "Folder linked. No asset copy is made; files stay in their original location.", Toast.LENGTH_LONG).show()
-        Thread {
-            val result = runCatching { findResourcesDirectory(uri) }
+    /**
+     * Folder enumeration can be very slow with cloud-backed or large SAF providers.
+     * Never call DocumentFile.listFiles() from the picker callback/UI thread.
+     */
+    private fun validateSelectedFolder(uri: Uri, initialMessage: String) {
+        val request = inspectionGeneration.incrementAndGet()
+        status.text = initialMessage
+        ioExecutor.execute {
+            val result = runCatching { inspector.inspect(uri) }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                result.onSuccess { folder ->
-                    status.text = if (folder != null) {
-                        "Assets ready: " + (folder.name ?: "resources directory") + "\nFiles will be read in place."
-                    } else {
-                        "Folder saved, but no resources directory was found. Select a folder containing gfx and rooms/XML."
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                result.onSuccess { report ->
+                    status.text = report.summary()
+                    if (!report.resourceRootFound) {
+                        Toast.makeText(
+                            this,
+                            "No resources directory found. Choose the folder containing gfx and rooms/XML.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }.onFailure {
-                    status.text = "Folder saved, but validation failed: " + (it.message ?: "provider unavailable")
+                    status.text = "Folder saved, but validation failed: " +
+                        (it.message ?: "storage provider unavailable")
                 }
             }
-        }.start()
-    }
-
-    private fun findResourcesDirectory(uri: Uri): androidx.documentfile.provider.DocumentFile? {
-        val selected = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, uri) ?: return null
-        fun matches(folder: androidx.documentfile.provider.DocumentFile): Boolean {
-            val names = runCatching { folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet() }
-                .getOrDefault(emptySet())
-            return "gfx" in names && ("rooms" in names || "xml" in names)
         }
-        if (matches(selected)) return selected
-        data class Pending(val folder: androidx.documentfile.provider.DocumentFile, val depth: Int)
-        val queue = java.util.ArrayDeque<Pending>()
-        queue.add(Pending(selected, 0))
-        var visited = 0
-        while (queue.isNotEmpty() && visited < 2_000) {
-            val current = queue.removeFirst()
-            visited++
-            if (!current.folder.isDirectory) continue
-            if (matches(current.folder)) return current.folder
-            if (current.depth < 8) {
-                runCatching { current.folder.listFiles().filter { it.isDirectory } }
-                    .getOrDefault(emptyList())
-                    .forEach { queue.add(Pending(it, current.depth + 1)) }
-            }
-        }
-        return null
-    }
-
-    private fun uriLooksLikeResources(uri: Uri): Boolean {
-        val selected = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, uri) ?: return false
-        if (!selected.isDirectory) return false
-        fun isResourcesRoot(folder: androidx.documentfile.provider.DocumentFile): Boolean {
-            val names = runCatching { folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet() }
-                .getOrDefault(emptySet())
-            return "gfx" in names && ("rooms" in names || "xml" in names)
-        }
-        if (isResourcesRoot(selected)) return true
-        data class Pending(val folder: androidx.documentfile.provider.DocumentFile, val depth: Int)
-        val queue = java.util.ArrayDeque<Pending>()
-        queue.add(Pending(selected, 0))
-        var visited = 0
-        while (queue.isNotEmpty() && visited < 30_000) {
-            val current = queue.removeFirst()
-            visited++
-            if (!current.folder.isDirectory) continue
-            if (isResourcesRoot(current.folder)) return true
-            if (current.depth < 12) {
-                runCatching { current.folder.listFiles().filter { it.isDirectory } }
-                    .getOrDefault(emptyList())
-                    .forEach { queue.add(Pending(it, current.depth + 1)) }
-            }
-        }
-        return false
     }
 
     private fun scanGameData() {
@@ -186,17 +157,16 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Select your game data folder first.", Toast.LENGTH_SHORT).show()
             return
         }
-        status.text = "Scanning game data…"
-        Thread {
+        val request = inspectionGeneration.incrementAndGet()
+        status.text = "Scanning game data in the background…"
+        ioExecutor.execute {
             val result = runCatching { inspector.inspect(uri) }
             runOnUiThread {
-                result.onSuccess { report ->
-                    status.text = report.summary()
-                }.onFailure {
-                    status.text = "Could not scan this folder: ${it.message ?: "unknown error"}"
-                }
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                result.onSuccess { status.text = it.summary() }
+                    .onFailure { status.text = "Could not scan this folder: ${it.message ?: "unknown error"}" }
             }
-        }.start()
+        }
     }
 
     private fun loadGameResources() {
@@ -205,17 +175,16 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Select your game data folder first.", Toast.LENGTH_SHORT).show()
             return
         }
-        status.text = "Parsing local game metadata…"
-        Thread {
+        val request = inspectionGeneration.incrementAndGet()
+        status.text = "Parsing local game metadata in the background…"
+        ioExecutor.execute {
             val result = runCatching { resourceLoader.load(uri) }
             runOnUiThread {
-                result.onSuccess { catalog ->
-                    status.text = catalog.summary()
-                }.onFailure {
-                    status.text = "Resource parsing failed: ${it.message ?: "unknown error"}"
-                }
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                result.onSuccess { status.text = it.summary() }
+                    .onFailure { status.text = "Resource parsing failed: ${it.message ?: "unknown error"}" }
             }
-        }.start()
+        }
     }
 
     private fun persistReadPermission(uri: Uri) {
