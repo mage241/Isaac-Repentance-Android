@@ -39,6 +39,36 @@ data class GameItemPoolEntry(
     val removeOn: Float?
 )
 
+data class GameAchievementDefinition(
+    val id: Int,
+    val text: String?,
+    val graphics: String?,
+    val attributes: Map<String, String>
+)
+
+data class GamePocketItemDefinition(
+    val id: Int,
+    val kind: String,
+    val nameKey: String?,
+    val descriptionKey: String?,
+    val attributes: Map<String, String>
+)
+
+data class GameAchievementDefinition(
+    val id: Int,
+    val text: String?,
+    val graphics: String?,
+    val attributes: Map<String, String>
+)
+
+data class GamePocketItemDefinition(
+    val id: Int,
+    val kind: String,
+    val nameKey: String?,
+    val descriptionKey: String?,
+    val attributes: Map<String, String>
+)
+
 /** Queryable index over XML configuration records retained from the selected game data. */
 class GameXmlCatalog(records: List<GameXmlRecord>) {
     private val entries = records.toList()
@@ -87,9 +117,23 @@ class GameXmlCatalog(records: List<GameXmlRecord>) {
         val roomFile = stage.roomFile?.substringAfterLast('/')?.substringBeforeLast('.')?.plus(".stb")
             ?: return emptyList()
         val stageRooms = roomLibrary.matching(RoomTemplateQuery(sourceFile = roomFile))
-        if (!includeSpecialRooms) return stageRooms
+        if (!includeSpecialRooms || roomFile.equals("00.special rooms.stb", true)) return stageRooms
         return stageRooms + roomLibrary.matching(RoomTemplateQuery(sourceFile = "00.special rooms.stb"))
     }
+
+    fun achievements(): List<GameAchievementDefinition> =
+        find(GameXmlQuery(sourceFile = "achievements.xml", tag = "achievement")).mapNotNull { record ->
+            val id = record.attributes["id"]?.toIntOrNull() ?: return@mapNotNull null
+            GameAchievementDefinition(id, record.attributes["text"], record.attributes["gfx"], record.attributes)
+        }
+
+    fun pocketItems(): List<GamePocketItemDefinition> =
+        find(GameXmlQuery(sourceFile = "pocketitems.xml")).mapNotNull { record ->
+            val id = record.attributes["id"]?.toIntOrNull() ?: return@mapNotNull null
+            GamePocketItemDefinition(
+                id, record.tag, record.attributes["name"], record.attributes["description"], record.attributes
+            )
+        }
 
     fun itemPoolEntries(): List<GameItemPoolEntry> =
         find(GameXmlQuery(sourceFile = "itempools.xml", tag = "Item")).mapNotNull { record ->
