@@ -25,7 +25,7 @@ class RoomSpawnPlanner(private val entities: IsaacEntityCatalog) {
         val planned = ArrayList<PlannedRoomSpawn>()
         var unresolved = 0
         room.spawns.forEach { stack ->
-            val selected = StbRoomLibrary(emptyList()).chooseSpawnEntry(stack, random)
+            val selected = StbRoomLibrary(listOf(room)).chooseSpawnEntry(stack, random)
             if (selected == null) return@forEach
             val resolved = entities.resolve(selected)
             if (resolved == null) {
