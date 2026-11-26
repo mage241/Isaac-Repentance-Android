@@ -239,18 +239,18 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         // stage backdrop/tilemap renderer is connected, keep the playfield neutral
         // rather than presenting invented artwork as original game content.
         c.drawColor(color(0xFF100E13))
+        p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        p.textSize = 13f * unit
+        p.color = color(0xFFFFD6A0)
+        p.textAlign = Paint.Align.CENTER
+        c.drawText("BASEMENT ROOM RENDERER NOT CONNECTED", roomW / 2f, roomH * .16f, p)
         if (spriteLoadError.isNotBlank()) {
-            p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            p.textSize = 13f * unit
-            p.color = color(0xFFFFD6A0)
-            p.textAlign = Paint.Align.CENTER
-            c.drawText("ORIGINAL GAME SPRITES NOT FULLY LOADED", roomW / 2f, roomH * .16f, p)
             p.textSize = 9f * unit
             p.color = color(0xFFE0D7D0)
             val message = spriteLoadError.lineSequence().firstOrNull().orEmpty().take(72)
             c.drawText(message, roomW / 2f, roomH * .20f, p)
-            p.textAlign = Paint.Align.LEFT
         }
+        p.textAlign = Paint.Align.LEFT
     }
 
     private fun drawIsaac(c: Canvas) {
@@ -282,29 +282,14 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
 
     private fun drawEnemy(c: Canvas, e: Enemy) {
         val u = unit
-        val bob = sin(e.phase)*1.2f*u
-        val x=e.x; val y=e.y+bob
-        oval(c, x-13*u, y+9*u, x+13*u, y+15*u, 0x550D0B0D)
+        val x = e.x
+        val y = e.y + sin(e.phase) * 1.2f * u
         val dx = playerX - e.x
         val dy = playerY - e.y
         val animation = if (abs(dx) > abs(dy)) "WalkHori" else "WalkVert"
         val alpha = if (e.hitFlash > 0f) 150 else 255
-        if (enemySpriteRenderer?.draw(c, animation, elapsed + e.phase, x, y, u, alpha) == true) return
-        val body = if (e.hitFlash > 0f) 0xFFFFE4B4 else 0xFF9B6D70
-        val path = Path().apply {
-            moveTo(x-12*u,y+5*u)
-            cubicTo(x-16*u,y-3*u,x-10*u,y-13*u,x,y-12*u)
-            cubicTo(x+11*u,y-14*u,x+16*u,y-3*u,x+12*u,y+6*u)
-            cubicTo(x+7*u,y+13*u,x-7*u,y+13*u,x-12*u,y+5*u)
-            close()
-        }
-        fill(c, body); c.drawPath(path,p)
-        stroke(c,0xFF50343D,1.8f*u); c.drawPath(path,p); p.style=Paint.Style.FILL
-        oval(c,x-6*u,y-3*u,x-2*u,y+2*u,0xFF30212A)
-        oval(c,x+2*u,y-3*u,x+6*u,y+2*u,0xFF30212A)
-        oval(c,x-4.8f*u,y-3.5f*u,x-3*u,y-1.5f*u,0xFFFFFFFF)
-        oval(c,x+3*u,y-3.5f*u,x+4.8f*u,y-1.5f*u,0xFFFFFFFF)
-        oval(c,x-2*u,y+5*u,x+2*u,y+7*u,0xFF5A343A)
+        // Never substitute hand-drawn enemies for missing original ANM2 art.
+        enemySpriteRenderer?.draw(c, animation, elapsed + e.phase, x, y, u, alpha)
     }
 
     private fun drawActors(c: Canvas) {
