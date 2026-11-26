@@ -68,12 +68,12 @@ class MainActivity : AppCompatActivity() {
             startActivity(android.content.Intent(this, PrototypeGameActivity::class.java))
         }
         val gameButton = makeButton("SELECT ORIGINAL GAME DATA FOLDER") { chooseGame.launch(null) }
-        val assetsButton = makeButton("IMPORT GAME SPRITES & ASSETS") { chooseAssets.launch(null) }
+        val assetsButton = makeButton("SELECT CLASSIC REPENTANCE ASSETS") { chooseAssets.launch(null) }
         val scanButton = makeButton("SCAN SELECTED GAME DATA") { scanGameData() }
         val loadButton = makeButton("PARSE GAME RESOURCE METADATA") { loadGameResources() }
         val modsButton = makeButton("SELECT MODS FOLDER") { chooseMods.launch(null) }
         val note = TextView(this).apply {
-            text = "Native engine development build. The test room is a prototype, not yet Repentance+ gameplay. Your game files stay on your device."
+            text = "Repentance+ native engine development build. Classic Repentance resources are supported as the shared base pack; Repentance+ exclusive content is not included yet. The test room is a prototype. Your game files stay on your device."
             textSize = 12f
             setTextColor(0xFFB8B1BE.toInt())
             gravity = Gravity.CENTER
@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity() {
     private fun onAssetsFolderSelected(uri: Uri) {
         persistReadPermission(uri)
         if (!uriLooksLikeResources(uri)) {
-            Toast.makeText(this, "Choose the game's resources folder (containing gfx, rooms and XML files).", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Choose the classic Repentance resources folder or a parent folder containing it (gfx plus rooms/XML).", Toast.LENGTH_LONG).show()
             return
         }
         installManager.saveGameFolder(uri)
