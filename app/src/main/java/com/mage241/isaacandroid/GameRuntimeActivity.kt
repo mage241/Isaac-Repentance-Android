@@ -5,6 +5,8 @@ import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -16,6 +18,7 @@ import java.io.FileInputStream
 import java.io.InputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import android.util.Log
 import android.util.Base64
 import android.util.Base64OutputStream
 
@@ -58,6 +61,14 @@ class GameRuntimeActivity : Activity() {
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(false)
             webViewClient = RuntimeFileClient(runtimeRoot)
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        Log.e("IsaacRuntime", "JS ${message.sourceId()}:${message.lineNumber()}: ${message.message()}")
+                    }
+                    return true
+                }
+            }
             isFocusable = true
             isFocusableInTouchMode = true
             requestFocus(View.FOCUS_DOWN)
@@ -93,6 +104,29 @@ class GameRuntimeActivity : Activity() {
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
             val url = request?.url ?: return true
             return url.host != "isaac.local"
+        }
+        override fun onReceivedHttpError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            response: WebResourceResponse?
+        ) {
+            val status = response?.statusCode ?: return
+            if (status >= 400) {
+                Log.e("IsaacRuntime", "HTTP $status for ${request?.url}")
+            }
+        }
+
+        override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: android.webkit.WebResourceError?
+        ) {
+            if (request?.isForMainFrame == true) {
+                Log.e(
+                    "IsaacRuntime",
+                    "Main page load failed: ${error?.errorCode} ${error?.description}"
+                )
+            }
         }
 
         private fun serve(uri: Uri): WebResourceResponse {
