@@ -10,7 +10,7 @@ class GameXmlCatalogTest {
         GameXmlRecord("items.xml", "passive", 2, mapOf("id" to "1", "name" to "Collectible A", "description" to "#A_DESC", "gfx" to "Collectibles_001.png")),
         GameXmlRecord("items.xml", "active", 2, mapOf("id" to "2", "name" to "Collectible B")),
         GameXmlRecord("players.xml", "player", 1, mapOf("id" to "0", "name" to "Isaac", "skin" to "Character_001.png")),
-        GameXmlRecord("stages.xml", "stage", 1, mapOf("id" to "1", "name" to "Basement", "path" to "01.Basement.xml", "music" to "1", "backdrop" to "1")),
+        GameXmlRecord("stages.xml", "stage", 2, mapOf("id" to "1", "name" to "Basement", "path" to "01.Basement.xml", "music" to "1", "backdrop" to "1"), "stages", mapOf("root" to "rooms/", "greedroot" to "rooms/greed/")),
         GameXmlRecord("itempools.xml", "Pool", 1, mapOf("Name" to "treasure")),
         GameXmlRecord("itempools.xml", "Item", 2, mapOf("Id" to "1", "Weight" to "1", "DecreaseBy" to "1", "RemoveOn" to "0.1"), "Pool", mapOf("Name" to "treasure")),
     ))
@@ -48,9 +48,9 @@ class GameXmlCatalogTest {
     }
     @Test fun mapsStageMetadataToItsRoomFileAndSpecialRoomLibrary() {
         val rooms = listOf(
-            StbRoomTemplate(1, 0, 0, 1, "basement-room", 1f, 13, 7, 1, emptyList(), emptyList(), "01.basement.stb"),
-            StbRoomTemplate(1, 0, 0, 1, "special-room", 1f, 13, 7, 1, emptyList(), emptyList(), "00.special rooms.stb"),
-            StbRoomTemplate(1, 0, 0, 1, "caves-room", 1f, 13, 7, 1, emptyList(), emptyList(), "04.caves.stb")
+            StbRoomTemplate(1, 0, 0, 1, "basement-room", 1f, 13, 7, 1, emptyList(), emptyList(), "rooms/01.basement.stb"),
+            StbRoomTemplate(1, 0, 0, 1, "special-room", 1f, 13, 7, 1, emptyList(), emptyList(), "rooms/00.special rooms.stb"),
+            StbRoomTemplate(1, 0, 0, 1, "caves-room", 1f, 13, 7, 1, emptyList(), emptyList(), "rooms/04.caves.stb")
         )
         val selected = catalog.roomsForStage(1, StbRoomLibrary(rooms))
         assertEquals(listOf("basement-room", "special-room"), selected.map { it.name })
