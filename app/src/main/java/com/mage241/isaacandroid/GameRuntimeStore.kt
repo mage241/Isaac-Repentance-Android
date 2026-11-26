@@ -72,7 +72,7 @@ object GameRuntimeStore {
             val relative = entry.optString("path")
             val size = entry.optLong("size", -1L)
             if (relative.isBlank() || relative.startsWith("/") ||
-                relative.contains('\\\\') || relative.split('/').any { it == "." || it == ".." } ||
+                relative.split('/').any { it == "." || it == ".." } ||
                 size < 0L || !seen.add(relative)) {
                 throw IllegalArgumentException("dist.json contains an invalid or duplicate file entry.")
             }
