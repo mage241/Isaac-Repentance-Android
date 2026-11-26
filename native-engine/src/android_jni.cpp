@@ -6,7 +6,7 @@
 
 namespace {
 struct NativeGame {
-    isaac::World world;
+    isaac::World world{{-220.0F, -90.0F, 220.0F, 90.0F}};
     std::uint32_t playerId{0};
 
     NativeGame() {
