@@ -31,8 +31,8 @@ class PrototypeGameActivity : Activity() {
 }
 
 private class PrototypeRoomView(context: android.content.Context) : View(context) {
-    private data class Enemy(var x: Float, var y: Float, var hp: Int = 3, var hitFlash: Float = 0f, var phase: Float = 0f)
-    private data class Tear(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float = 1.4f)
+    private data class Enemy(var x: Float, var y: Float, var hp: Float, var hitFlash: Float = 0f, var phase: Float = 0f)
+    private data class Tear(var x: Float, var y: Float)
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val enemies = mutableListOf<Enemy>()
@@ -50,9 +50,10 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var moveOriginY = 0f
     private var aimOriginX = 0f
     private var aimOriginY = 0f
-    private var fireCooldown = 0f
     private var invulnerable = 0f
     private var hp = 6
+    private var previousHp = 6
+    private var lastEnemyCount = 0
     private var score = 0
     private var lastTime = 0L
     private var elapsed = 0f
@@ -93,16 +94,23 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun spawnWave() {
+        if (nativeHandle == 0L) return
         val count = min(2 + wave, 7)
         repeat(count) { i ->
             val angle = (i.toFloat() / count) * (PI * 2.0)
             val radius = min(room.width(), room.height()) * .31f
-            enemies.add(Enemy(
-                (room.centerX() + cos(angle).toFloat() * radius).coerceIn(room.left + 25f * unit, room.right - 25f * unit),
-                (room.centerY() + sin(angle).toFloat() * radius).coerceIn(room.top + 25f * unit, room.bottom - 25f * unit),
-                2 + wave / 3, phase = i * .9f
-            ))
+            val screenX = (room.centerX() + cos(angle).toFloat() * radius)
+                .coerceIn(room.left + 25f * unit, room.right - 25f * unit)
+            val screenY = (room.centerY() + sin(angle).toFloat() * radius)
+                .coerceIn(room.top + 25f * unit, room.bottom - 25f * unit)
+            NativeEngine.nativeSpawnEnemy(
+                nativeHandle,
+                (screenX - room.centerX()) / unit,
+                (screenY - room.centerY()) / unit,
+                (2 + wave / 3).toFloat()
+            )
         }
+        lastEnemyCount = count
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -120,65 +128,52 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun update(dt: Float) {
-        fireCooldown = max(0f, fireCooldown - dt)
         invulnerable = max(0f, invulnerable - dt)
-        if (nativeHandle != 0L) {
-            NativeEngine.nativeSetInput(
-                nativeHandle, moveX, moveY,
-                if (aimPointer != -1) aimX else 0f,
-                if (aimPointer != -1) aimY else 0f
-            )
-            NativeEngine.nativeTick(nativeHandle, dt)
-            playerX = room.centerX() + NativeEngine.nativePlayerX(nativeHandle) * unit
-            playerY = room.centerY() + NativeEngine.nativePlayerY(nativeHandle) * unit
-        }
+        if (nativeHandle == 0L) return
 
-        if (aimPointer != -1 && fireCooldown <= 0f) {
-            val len = hypot(aimX, aimY).coerceAtLeast(.001f)
-            val nx = aimX / len
-            val ny = aimY / len
-            val tearSpeed = min(roomW, roomH) * 1.0f
-            tears.add(Tear(playerX + nx * 15f * unit, playerY + ny * 15f * unit, nx * tearSpeed, ny * tearSpeed))
-            fireCooldown = .22f
-        }
+        NativeEngine.nativeSetInput(
+            nativeHandle, moveX, moveY,
+            if (aimPointer != -1) aimX else 0f,
+            if (aimPointer != -1) aimY else 0f
+        )
+        NativeEngine.nativeTick(nativeHandle, dt)
 
-        val enemySpeed = min(roomW, roomH) * (.10f + wave * .008f)
-        enemies.forEach { e ->
-            val dx = playerX - e.x
-            val dy = playerY - e.y
-            val d = hypot(dx, dy).coerceAtLeast(.001f)
-            e.x += dx / d * enemySpeed * dt
-            e.y += dy / d * enemySpeed * dt
-            e.hitFlash = max(0f, e.hitFlash - dt)
-            e.phase += dt * 4f
-            if (d < 22f * unit && invulnerable <= 0f) {
-                hp--
-                invulnerable = .85f
-                if (hp <= 0) gameOver = true
-            }
-        }
+        playerX = room.centerX() + NativeEngine.nativePlayerX(nativeHandle) * unit
+        playerY = room.centerY() + NativeEngine.nativePlayerY(nativeHandle) * unit
+        hp = NativeEngine.nativePlayerHealth(nativeHandle).roundToInt().coerceIn(0, 6)
+        if (hp < previousHp) invulnerable = .55f
+        previousHp = hp
+        if (hp <= 0) gameOver = true
 
-        val ti = tears.iterator()
-        while (ti.hasNext()) {
-            val tear = ti.next()
-            tear.x += tear.vx * dt
-            tear.y += tear.vy * dt
-            tear.life -= dt
-            var hit = false
-            val ei = enemies.iterator()
-            while (ei.hasNext()) {
-                val e = ei.next()
-                if (hypot(tear.x - e.x, tear.y - e.y) < 20f * unit) {
-                    e.hp--
-                    e.hitFlash = .13f
-                    hit = true
-                    if (e.hp <= 0) { ei.remove(); score += 10 }
-                    break
+        val snapshot = NativeEngine.nativeSnapshot(nativeHandle)
+        enemies.clear()
+        tears.clear()
+        var enemyCount = 0
+        var offset = 0
+        while (offset + 5 < snapshot.size) {
+            val kind = snapshot[offset].toInt()
+            val x = room.centerX() + snapshot[offset + 2] * unit
+            val y = room.centerY() + snapshot[offset + 3] * unit
+            val health = snapshot[offset + 5]
+            when (kind) {
+                1 -> tears.add(Tear(x, y))
+                2 -> {
+                    enemies.add(Enemy(x, y, health, phase = elapsed * 4f + snapshot[offset + 1] * .37f))
+                    enemyCount++
                 }
             }
-            if (hit || tear.life <= 0f || !room.contains(tear.x, tear.y)) ti.remove()
+            offset += 6
         }
-        if (enemies.isEmpty()) { wave++; spawnWave() }
+
+        if (enemyCount < lastEnemyCount) {
+            score += (lastEnemyCount - enemyCount) * 10
+        }
+        if (enemyCount == 0 && lastEnemyCount > 0) {
+            wave++
+            spawnWave()
+        } else {
+            lastEnemyCount = enemyCount
+        }
     }
 
     private fun drawRoom(c: Canvas) {
@@ -395,9 +390,12 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun restart() {
+        if (nativeHandle != 0L) NativeEngine.nativeDestroyWorld(nativeHandle)
+        nativeHandle = NativeEngine.nativeCreateWorld()
         enemies.clear(); tears.clear()
-        hp=6; score=0; wave=1; gameOver=false
+        hp=6; previousHp=6; score=0; wave=1; gameOver=false
         playerX=room.centerX(); playerY=room.centerY()
+        lastEnemyCount=0
         spawnWave(); invalidate()
     }
 }
