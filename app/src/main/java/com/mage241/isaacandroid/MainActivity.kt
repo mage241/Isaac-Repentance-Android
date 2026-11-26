@@ -15,6 +15,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var installManager: GameInstallManager
     private lateinit var status: TextView
     private lateinit var inspector: GameDataInspector
+    private lateinit var resourceLoader: IsaacResourceLoader
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -35,6 +36,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         installManager = GameInstallManager(this)
         inspector = GameDataInspector(this)
+        resourceLoader = IsaacResourceLoader(this)
         buildScreen()
         refreshStatus()
     }
@@ -63,6 +65,7 @@ class MainActivity : AppCompatActivity() {
         }
         val gameButton = makeButton("SELECT ORIGINAL GAME DATA FOLDER") { chooseGame.launch(null) }
         val scanButton = makeButton("SCAN SELECTED GAME DATA") { scanGameData() }
+        val loadButton = makeButton("PARSE GAME RESOURCE METADATA") { loadGameResources() }
         val modsButton = makeButton("SELECT MODS FOLDER") { chooseMods.launch(null) }
         val note = TextView(this).apply {
             text = "Native engine development build. The test room is a prototype, not yet Repentance+ gameplay. Your game files stay on your device."
@@ -71,7 +74,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
-        listOf(heading, status, playButton, gameButton, scanButton, modsButton, note).forEach {
+        listOf(heading, status, playButton, gameButton, scanButton, loadButton, modsButton, note).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -109,6 +112,25 @@ class MainActivity : AppCompatActivity() {
                     status.text = report.summary()
                 }.onFailure {
                     status.text = "Could not scan this folder: ${it.message ?: "unknown error"}"
+                }
+            }
+        }.start()
+    }
+
+    private fun loadGameResources() {
+        val uri = installManager.getGameFolder()
+        if (uri == null) {
+            Toast.makeText(this, "Select your game data folder first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        status.text = "Parsing local game metadata…"
+        Thread {
+            val result = runCatching { resourceLoader.load(uri) }
+            runOnUiThread {
+                result.onSuccess { catalog ->
+                    status.text = catalog.summary()
+                }.onFailure {
+                    status.text = "Resource parsing failed: ${it.message ?: "unknown error"}"
                 }
             }
         }.start()
