@@ -41,6 +41,17 @@ bool World::remove(std::uint32_t id) {
     return entities_.size() != oldSize;
 }
 
+void World::clearRoomEntities() noexcept {
+    std::erase_if(entities_, [](const Entity& entity) { return entity.kind != EntityKind::Player; });
+    for (Entity& entity : entities_) {
+        entity.position = {};
+        entity.velocity = {};
+    }
+    input_ = {};
+    shootCooldown_ = 0.0F;
+    contactDamageCooldown_ = 0.0F;
+}
+
 void World::setPlayerInput(InputState input) noexcept {
     input_.move = {clampInput(input.move.x), clampInput(input.move.y)};
     input_.shoot = normalized({clampInput(input.shoot.x), clampInput(input.shoot.y)});
