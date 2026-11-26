@@ -41,6 +41,15 @@ bool World::remove(std::uint32_t id) {
     return entities_.size() != oldSize;
 }
 
+bool World::setPlayerHealth(float health) noexcept {
+    if (!std::isfinite(health) || health < 0.0F || health > 99.0F) return false;
+    const auto player = std::find_if(entities_.begin(), entities_.end(),
+        [](const Entity& entity) { return entity.kind == EntityKind::Player; });
+    if (player == entities_.end()) return false;
+    player->health = health;
+    return true;
+}
+
 void World::clearRoomEntities() noexcept {
     std::erase_if(entities_, [](const Entity& entity) { return entity.kind != EntityKind::Player; });
     for (Entity& entity : entities_) {
