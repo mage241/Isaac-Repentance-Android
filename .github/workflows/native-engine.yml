@@ -9,6 +9,10 @@ on:
     paths:
       - "native-engine/**"
       - ".github/workflows/native-engine.yml"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
