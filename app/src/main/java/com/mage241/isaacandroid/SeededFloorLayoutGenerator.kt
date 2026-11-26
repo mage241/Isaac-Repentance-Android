@@ -62,7 +62,7 @@ class SeededFloorLayoutGenerator(templates: List<StbRoomTemplate>) {
         val random = Random(seed)
         val rooms = linkedMapOf<Pair<Int, Int>, PlacedRoom>()
         val connections = mutableListOf<FloorConnection>()
-        val first = chooseTemplate(random, emptySet())
+        val first = chooseTemplate(random, emptySet()) ?: error("No eligible starting room template")
         val start = PlacedRoom(0, 0, 0, first, enabledDoors(first))
         rooms[0 to 0] = start
 
