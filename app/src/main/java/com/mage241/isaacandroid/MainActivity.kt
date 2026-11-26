@@ -104,14 +104,52 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onAssetsFolderSelected(uri: Uri) {
+        // Save immediately; never enumerate a large SAF tree on the main thread.
         persistReadPermission(uri)
-        if (!uriLooksLikeResources(uri)) {
-            Toast.makeText(this, "Choose the classic Repentance resources folder or a parent folder containing it (gfx plus rooms/XML).", Toast.LENGTH_LONG).show()
-            return
-        }
         installManager.saveGameFolder(uri)
-        status.text = "Game sprites & assets folder: " + (installManager.folderName(uri) ?: "selected")
-        Toast.makeText(this, "Assets folder linked. Files stay on your device and are read when needed.", Toast.LENGTH_LONG).show()
+        status.text = "Assets folder selected. Checking its structure in the background…"
+        Toast.makeText(this, "Folder linked. No asset copy is made; files stay in their original location.", Toast.LENGTH_LONG).show()
+        Thread {
+            val result = runCatching { findResourcesDirectory(uri) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { folder ->
+                    status.text = if (folder != null) {
+                        "Assets ready: " + (folder.name ?: "resources directory") + "\nFiles will be read in place."
+                    } else {
+                        "Folder saved, but no resources directory was found. Select a folder containing gfx and rooms/XML."
+                    }
+                }.onFailure {
+                    status.text = "Folder saved, but validation failed: " + (it.message ?: "provider unavailable")
+                }
+            }
+        }.start()
+    }
+
+    private fun findResourcesDirectory(uri: Uri): androidx.documentfile.provider.DocumentFile? {
+        val selected = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, uri) ?: return null
+        fun matches(folder: androidx.documentfile.provider.DocumentFile): Boolean {
+            val names = runCatching { folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet() }
+                .getOrDefault(emptySet())
+            return "gfx" in names && ("rooms" in names || "xml" in names)
+        }
+        if (matches(selected)) return selected
+        data class Pending(val folder: androidx.documentfile.provider.DocumentFile, val depth: Int)
+        val queue = java.util.ArrayDeque<Pending>()
+        queue.add(Pending(selected, 0))
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 2_000) {
+            val current = queue.removeFirst()
+            visited++
+            if (!current.folder.isDirectory) continue
+            if (matches(current.folder)) return current.folder
+            if (current.depth < 8) {
+                runCatching { current.folder.listFiles().filter { it.isDirectory } }
+                    .getOrDefault(emptyList())
+                    .forEach { queue.add(Pending(it, current.depth + 1)) }
+            }
+        }
+        return null
     }
 
     private fun uriLooksLikeResources(uri: Uri): Boolean {
