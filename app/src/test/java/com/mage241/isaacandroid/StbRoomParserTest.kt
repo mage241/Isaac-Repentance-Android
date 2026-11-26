@@ -60,18 +60,18 @@ class StbRoomParserTest {
         bytes.putFloat(1.0f)
         bytes.put(11.toByte()) // stored width
         bytes.put(7.toByte()) // stored height
-        bytes.put(1) // shape
-        bytes.put(1) // door count
+        bytes.put(1.toByte()) // shape
+        bytes.put(1.toByte()) // door count
         bytes.putShort(1.toShort()) // spawn stack count
         bytes.putShort(6.toShort())
         bytes.putShort(0.toShort())
-        bytes.put(1) // door exists
-        bytes.putShort(6)
+        bytes.put(1.toByte()) // door exists
+        bytes.putShort(6.toShort())
         bytes.putShort(3.toShort())
-        bytes.put(1) // entity count
+        bytes.put(1.toByte()) // entity count
         bytes.putShort(10.toShort())
-        bytes.putShort(0)
-        bytes.putShort(0)
+        bytes.putShort(0.toShort())
+        bytes.putShort(0.toShort())
         bytes.putFloat(1.0f)
         assertEquals(0, bytes.remaining())
         return bytes.array()
