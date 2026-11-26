@@ -47,6 +47,8 @@ data class IsaacResourceCatalog(
         append("\nItems / players / stages / item-pool entries: ")
             .append(metadata.items().size).append(" / ").append(metadata.players().size)
             .append(" / ").append(metadata.stages().size).append(" / ").append(metadata.itemPoolEntries().size)
+        append("\nAchievements / pocket items: ")
+            .append(metadata.achievements().size).append(" / ").append(metadata.pocketItems().size)
         append("\nAnimation layers / sprite sheets: ").append(anm2Documents.sumOf { it.layers.size })
             .append(" / ").append(anm2Documents.sumOf { it.spriteSheets.size })
         append("\nSTB room files parsed: ").append(roomFilesParsed).append(" / ").append(roomFiles)
