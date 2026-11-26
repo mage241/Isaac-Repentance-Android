@@ -12,6 +12,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
 import kotlin.math.*
+import java.util.Random
 
 /** Native Android gameplay prototype. Game artwork must come from the selected original resources. */
 class PrototypeGameActivity : Activity() {
@@ -37,6 +38,12 @@ class PrototypeGameActivity : Activity() {
                     Anm2CanvasRenderer.load(this, gameTree, "gfx/010.000_frowning gaper.anm2", "WalkVert")
                 }
                 val backdropResult = runCatching { StageBackdropAssets.load(this, gameTree, 1) }
+                val catalogResult = runCatching { IsaacResourceLoader(this).load(gameTree) }
+                val layoutResult = catalogResult.mapCatching { catalog ->
+                    val stageRooms = catalog.xmlCatalog.roomsForStage(1, catalog.roomSelectionLibrary)
+                    val templates = stageRooms.ifEmpty { catalog.roomLibrary }
+                    SeededFloorLayoutGenerator(templates).generate(0x1A5AACL, 9) to catalog.entityCatalog
+                }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
                         playerResult.getOrNull()?.close()
@@ -44,13 +51,16 @@ class PrototypeGameActivity : Activity() {
                         backdropResult.getOrNull()?.close()
                     } else {
                         view.setStageBackdropAssets(backdropResult.getOrNull())
+                        layoutResult.getOrNull()?.let { (layout, entities) -> view.setGeneratedFloor(layout, entities) }
                         view.setSpriteRenderers(
                             playerResult.getOrNull(),
                             enemyResult.getOrNull(),
                             listOfNotNull(
                                 playerResult.exceptionOrNull()?.let { "Isaac: ${it.message}" },
                                 enemyResult.exceptionOrNull()?.let { "Gaper: ${it.message}" },
-                                backdropResult.exceptionOrNull()?.let { "Basement backdrop: ${it.message}" }
+                                backdropResult.exceptionOrNull()?.let { "Basement backdrop: ${it.message}" },
+                                catalogResult.exceptionOrNull()?.let { "Game metadata: ${it.message}" },
+                                layoutResult.exceptionOrNull()?.let { "Floor layout: ${it.message}" }
                             ).joinToString("\n")
                         )
                         if (playerResult.isFailure || enemyResult.isFailure) {
@@ -110,6 +120,19 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var spriteLoadError: String = "Select the original Repentance+ resources folder to load game sprites."
     private var stageBackdropAssets: StageBackdropAssets? = null
     private var roomShapeId: Int = 1
+    private var floorLayout: GeneratedFloorLayout? = null
+    private var currentFloorRoomId: Int = 0
+    private var roomSpawnPlans: Map<Int, RoomSpawnPlan> = emptyMap()
+
+    fun setGeneratedFloor(layout: GeneratedFloorLayout, entities: IsaacEntityCatalog) {
+        floorLayout = layout
+        currentFloorRoomId = layout.rooms.first().id
+        roomSpawnPlans = layout.rooms.associate { room ->
+            room.id to RoomSpawnPlanner(entities).plan(room.template, Random(layout.seed xor room.id.toLong()))
+        }
+        roomShapeId = layout.rooms.first().template.shape.let { if (it == 0) 1 else it }
+        invalidate()
+    }
 
     fun setStageBackdropAssets(assets: StageBackdropAssets?) {
         stageBackdropAssets?.close()
@@ -257,7 +280,9 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
 
     private fun drawRoom(c: Canvas) {
         c.drawColor(color(0xFF100E13))
-        val floorDrawn = stageBackdropAssets?.drawRoomFloor(c, room, roomShapeId) == true
+        val current = floorLayout?.rooms?.firstOrNull { it.id == currentFloorRoomId }
+        val activeShape = current?.template?.shape?.let { if (it == 0) 1 else it } ?: roomShapeId
+        val floorDrawn = stageBackdropAssets?.drawRoomFloor(c, room, activeShape) == true
         if (!floorDrawn) {
             p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
             p.textSize = 13f * unit
@@ -272,6 +297,38 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
                 c.drawText(detail.take(88), roomW / 2f, roomH * .20f, p)
             }
             p.textAlign = Paint.Align.LEFT
+        }
+        drawRoomDoors(c, current)
+    }
+
+    private fun drawRoomDoors(c: Canvas, current: PlacedRoom?) {
+        val layout = floorLayout ?: return
+        current ?: return
+        val u = unit
+        val connected = layout.connections.filter { it.fromRoomId == current.id || it.toRoomId == current.id }
+        connected.forEach { edge ->
+            val direction = if (edge.fromRoomId == current.id) edge.direction else edge.direction.opposite()
+            val cx: Float
+            val cy: Float
+            when (direction) {
+                CardinalDirection.UP -> { cx = room.centerX(); cy = room.top }
+                CardinalDirection.RIGHT -> { cx = room.right; cy = room.centerY() }
+                CardinalDirection.DOWN -> { cx = room.centerX(); cy = room.bottom }
+                CardinalDirection.LEFT -> { cx = room.left; cy = room.centerY() }
+            }
+            fill(c, 0xFF241B20)
+            if (direction == CardinalDirection.UP || direction == CardinalDirection.DOWN) {
+                c.drawRect(cx - 17f*u, cy - 4f*u, cx + 17f*u, cy + 7f*u, p)
+            } else {
+                c.drawRect(cx - 5f*u, cy - 17f*u, cx + 7f*u, cy + 17f*u, p)
+            }
+            stroke(c, 0xFFB78B58, 2f*u)
+            if (direction == CardinalDirection.UP || direction == CardinalDirection.DOWN) {
+                c.drawLine(cx - 17f*u, cy, cx + 17f*u, cy, p)
+            } else {
+                c.drawLine(cx, cy - 17f*u, cx, cy + 17f*u, p)
+            }
+            p.style = Paint.Style.FILL
         }
     }
 
@@ -344,9 +401,14 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         p.typeface=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD)
         p.textSize=14f*u
         p.color=color(0xFFFFE8D0)
-        c.drawText("BASEMENT  I",room.left,room.top-13*u,p)
+        val activeRoom = floorLayout?.rooms?.firstOrNull { it.id == currentFloorRoomId }
+        val roomName = activeRoom?.template?.name?.take(22) ?: "TEST ROOM"
+        c.drawText("BASEMENT  I  /  $roomName",room.left,room.top-13*u,p)
         p.textAlign=Paint.Align.RIGHT
-        c.drawText("WAVE $wave",room.right,room.top-13*u,p)
+        val plan = roomSpawnPlans[currentFloorRoomId]
+        val roomCount = floorLayout?.rooms?.size ?: 0
+        val roomLabel = if (roomCount > 0) "ROOM ${currentFloorRoomId + 1}/$roomCount  ·  SPAWNS ${plan?.spawns?.size ?: 0}" else "WAVE $wave"
+        c.drawText(roomLabel,room.right,room.top-13*u,p)
         p.textAlign=Paint.Align.LEFT
         // Isaac-like compact heart row.
         for (i in 0 until 6) {
