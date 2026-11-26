@@ -22,7 +22,11 @@ data class StbRoomTemplate(
     val doors: List<StbDoor>,
     val spawns: List<StbSpawnStack>,
     val sourceFile: String = ""
-)
+) {
+    /** Full room-editor grid dimensions; STB stores each dimension minus the two outer cells. */
+    val gridWidth: Int get() = width + 2
+    val gridHeight: Int get() = height + 2
+}
 data class StbRoomFile(
     val rooms: List<StbRoomTemplate>,
     val spawnStackCount: Int,
