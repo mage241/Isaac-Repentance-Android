@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Rect
 import android.net.Uri
 
 /**
@@ -23,13 +24,51 @@ internal class StageBackdropAssets private constructor(
     val warnings: List<String>
 ) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private val source = Rect()
+    private val warningsMutable = mutableListOf<String>()
+    val runtimeWarnings: List<String> get() = warnings + warningsMutable
 
-    /** Select the supplied special floor artwork for a Repentance room shape. */
+    /**
+     * Draws the original 1x1 floor region from the backdrop atlas. The vanilla
+     * room floor is a 442x286 region repeated as four mirrored quadrants.
+     */
+    fun drawStandardFloor(canvas: Canvas, destination: RectF, floorVariant: Int = 0): Boolean {
+        val atlas = backdropAtlas ?: return false
+        val atlasX = if (floorVariant == 2) 468 else 0
+        val atlasY = if (floorVariant == 2) 312 else 0
+        val sourceWidth = 442
+        val sourceHeight = 286
+        if (atlasX + sourceWidth > atlas.width || atlasY + sourceHeight > atlas.height) {
+            warningsMutable += "Backdrop atlas is ${atlas.width}x${atlas.height}; floor crop is outside its bounds"
+            return false
+        }
+        source.set(atlasX, atlasY, atlasX + sourceWidth, atlasY + sourceHeight)
+        val halfW = destination.width() / 2f
+        val halfH = destination.height() / 2f
+        val quadrants = arrayOf(
+            RectF(destination.left, destination.top, destination.left + halfW, destination.top + halfH),
+            RectF(destination.left + halfW, destination.top, destination.right, destination.top + halfH),
+            RectF(destination.left, destination.top + halfH, destination.left + halfW, destination.bottom),
+            RectF(destination.left + halfW, destination.top + halfH, destination.right, destination.bottom)
+        )
+        for (index in quadrants.indices) {
+            val target = quadrants[index]
+            val save = canvas.save()
+            if (index == 1 || index == 3) canvas.scale(-1f, 1f, target.centerX(), target.centerY())
+            if (index == 2 || index == 3) canvas.scale(1f, -1f, target.centerX(), target.centerY())
+            canvas.drawBitmap(atlas, source, target, paint)
+            canvas.restoreToCount(save)
+        }
+        return true
+    }
+
+    /** Select the supplied floor artwork for the room's actual shape. */
     fun drawRoomFloor(canvas: Canvas, destination: RectF, roomShape: Int): Boolean {
         return when (roomShape) {
             2, 3, 4, 5, 6, 7 -> drawNarrowFloor(canvas, destination)
             8, 9, 10, 11, 12 -> drawLRoomFloor(canvas, destination)
-            else -> false // 1x1 floor variants are cropped from the main backdrop atlas.
+            1 -> drawStandardFloor(canvas, destination)
+            else -> false
         }
     }
 
@@ -93,7 +132,7 @@ internal class StageBackdropAssets private constructor(
             val rocksPath = path(gridRoot, entry.attributes["rocks"])
             val doorPath = path(gridRoot, entry.attributes["door"])
             val pitPath = path(gridRoot, entry.attributes["pit"])
-            val propsPath = path(gridRoot, entry.attributes["props"])
+            val propsPath = path(gfxRoot, entry.attributes["props"])
             val props = propsPath?.let { assetPath ->
                 runCatching {
                     val document = access.open(assetPath).use { Anm2MetadataParser.parse(it, assetPath) }
