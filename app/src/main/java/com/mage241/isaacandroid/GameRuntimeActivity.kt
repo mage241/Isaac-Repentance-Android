@@ -74,7 +74,12 @@ class GameRuntimeActivity : Activity() {
             requestFocus(View.FOCUS_DOWN)
         }
         setContentView(webView)
-        webView.loadUrl("https://isaac.local/play.html")
+        // The upstream reader Worker expects HTTP 206 + Content-Range for
+        // ranged archive windows. Our private WebView file bridge currently
+        // serves ?off=&len= slices directly as 200 responses, so keep the
+        // worker disabled until the bridge implements true HTTP byte ranges.
+        // The synchronous XHR fallback uses the bridge's exact byte-slice API.
+        webView.loadUrl("https://isaac.local/play.html?reader=0")
     }
 
     @Suppress("DEPRECATION")
