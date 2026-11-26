@@ -39,6 +39,31 @@ int main() {
     assert(!world.find(playerId));
     assert(!world.remove(playerId));
 
+    // Enemies chase the player and apply bounded contact damage.
+    World chase;
+    Entity targetPlayer;
+    targetPlayer.kind = EntityKind::Player;
+    targetPlayer.radius = 5.0F;
+    targetPlayer.health = 6.0F;
+    const auto targetPlayerId = chase.spawn(targetPlayer);
+    Entity chaser;
+    chaser.kind = EntityKind::Enemy;
+    chaser.position = {30.0F, 0.0F};
+    chaser.radius = 5.0F;
+    const auto chaserId = chase.spawn(chaser);
+    chase.tick(0.25F);
+    const Entity* chased = chase.find(chaserId);
+    assert(chased && chased->position.x < 30.0F);
+    World contact;
+    targetPlayer.health = 6.0F;
+    const auto contactPlayerId = contact.spawn(targetPlayer);
+    chaser.position = {10.0F, 0.0F};
+    contact.spawn(chaser);
+    contact.tick(0.01F);
+    const Entity* hurtPlayer = contact.find(contactPlayerId);
+    assert(hurtPlayer && std::fabs(hurtPlayer->health - 5.0F) < 0.001F);
+    assert(chase.find(targetPlayerId));
+
     // A tear is created along the shooting axis and damages an enemy.
     World combat;
     Entity shooter;
