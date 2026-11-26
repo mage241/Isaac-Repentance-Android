@@ -2,6 +2,7 @@ package com.mage241.isaacandroid
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -9,6 +10,7 @@ import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -28,6 +30,11 @@ import android.util.Base64OutputStream
  */
 class GameRuntimeActivity : Activity() {
     private lateinit var runtimeRoot: File
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+
+    companion object {
+        private const val FILE_CHOOSER_REQUEST = 7412
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +75,42 @@ class GameRuntimeActivity : Activity() {
                     }
                     return true
                 }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null || fileChooserParams == null) return false
+                    pendingFileCallback?.onReceiveValue(null)
+                    pendingFileCallback = filePathCallback
+
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        val accepted = fileChooserParams.acceptTypes
+                            .filter { it.contains("/") && it != "*/*" }
+                            .toMutableSet()
+                        accepted += "application/zip"
+                        accepted += "application/x-zip-compressed"
+                        if (accepted.isNotEmpty()) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, accepted.toTypedArray())
+                        }
+                        putExtra(
+                            Intent.EXTRA_ALLOW_MULTIPLE,
+                            fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                        )
+                    }
+                    return try {
+                        startActivityForResult(intent, FILE_CHOOSER_REQUEST)
+                        true
+                    } catch (error: Exception) {
+                        Log.e("IsaacRuntime", "Could not open the Android file picker", error)
+                        pendingFileCallback = null
+                        filePathCallback.onReceiveValue(null)
+                        false
+                    }
+                }
             }
             isFocusable = true
             isFocusableInTouchMode = true
@@ -80,6 +123,25 @@ class GameRuntimeActivity : Activity() {
         // worker disabled until the bridge implements true HTTP byte ranges.
         // The synchronous XHR fallback uses the bridge's exact byte-slice API.
         webView.loadUrl("https://isaac.local/play.html?reader=0")
+    }
+
+    @Deprecated("Deprecated in Android, retained for WebView file chooser compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            val callback = pendingFileCallback
+            pendingFileCallback = null
+            callback?.onReceiveValue(
+                if (resultCode == RESULT_OK) WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                else null
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = null
+        super.onDestroy()
     }
 
     @Suppress("DEPRECATION")
