@@ -28,17 +28,21 @@ data class IsaacResourceCatalog(
     val filesVisited: Int,
     val anm2Documents: List<Anm2Document>,
     val roomLibrary: List<StbRoomTemplate>,
+    val xmlRecords: List<GameXmlRecord>,
     val truncated: Boolean,
     val warnings: List<String>
 ) {
     val roomSelectionLibrary: StbRoomLibrary get() = StbRoomLibrary(roomLibrary)
     val entityCatalog: IsaacEntityCatalog get() = IsaacEntityCatalog(entities)
+    val xmlCatalog: GameXmlCatalog get() = GameXmlCatalog(xmlRecords)
 
     fun summary(): String = buildString {
         append("Native resource metadata loaded")
         append("\nEntity definitions: ").append(entities.size)
         append("\nANM2 files / clips inspected: ").append(animationFiles).append(" / ").append(animationClips)
         append("\nDetailed ANM2 documents: ").append(anm2Documents.size)
+        append("\nGame XML metadata records / source files: ").append(xmlRecords.size)
+            .append(" / ").append(xmlRecords.map { it.sourceFile }.distinct().size)
         append("\nAnimation layers / sprite sheets: ").append(anm2Documents.sumOf { it.layers.size })
             .append(" / ").append(anm2Documents.sumOf { it.spriteSheets.size })
         append("\nSTB room files parsed: ").append(roomFilesParsed).append(" / ").append(roomFiles)
@@ -58,7 +62,17 @@ data class IsaacResourceCatalog(
 class IsaacResourceLoader(context: Context) {
     private val appContext = context.applicationContext
     private data class Node(val file: DocumentFile, val depth: Int, val relativePath: String)
-    private companion object { const val MAX_RETAINED_ROOM_TEMPLATES = 20_000 }
+    private companion object {
+        const val MAX_RETAINED_ROOM_TEMPLATES = 20_000
+        const val MAX_RETAINED_XML_RECORDS = 250_000
+        val CONFIG_XML_FILES = setOf(
+            "items.xml", "players.xml", "stages.xml", "challenges.xml", "achievements.xml",
+            "itempools.xml", "pocketitems.xml", "wisps.xml", "costumes2.xml", "curses.xml",
+            "bosspools.xml", "minibosses.xml", "ambush.xml", "backdrops.xml", "playerforms.xml",
+            "locusts.xml", "items_metadata.xml", "recipes.xml", "sounds.xml", "music.xml",
+            "bombcostumes.xml", "fxlayers.xml", "bossoverlays.xml", "bossportraits.xml"
+        )
+    }
 
     fun load(treeUri: Uri, maxFiles: Int = 30_000, maxDepth: Int = 12): IsaacResourceCatalog {
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
@@ -71,6 +85,7 @@ class IsaacResourceLoader(context: Context) {
         val warnings = mutableListOf<String>()
         val anm2Documents = mutableListOf<Anm2Document>()
         val roomLibrary = mutableListOf<StbRoomTemplate>()
+        val xmlRecords = mutableListOf<GameXmlRecord>()
         var visited = 0
         var anm2Files = 0
         var animationClips = 0
@@ -104,22 +119,34 @@ class IsaacResourceLoader(context: Context) {
             }
 
             when (current.file.name.orEmpty().substringAfterLast('.', "").lowercase()) {
-                "xml" -> if (current.file.name.equals("entities2.xml", true)) {
-                    runCatching { parseXml(current.file) { parser ->
-                        if (parser.name.equals("entity", true) && entities.size < 10_000) {
-                            val name = parser.getAttributeValue(null, "name").orEmpty()
-                            if (name.isNotBlank()) {
-                                entities.add(
-                                    IsaacEntityDefinition(
-                                        name,
-                                        parser.getAttributeValue(null, "id"),
-                                        parser.getAttributeValue(null, "variant"),
-                                        parser.getAttributeValue(null, "subtype")
+                "xml" -> {
+                    val xmlName = current.file.name.orEmpty().lowercase()
+                    if (xmlName == "entities2.xml") {
+                        runCatching { parseXml(current.file) { parser ->
+                            if (parser.name.equals("entity", true) && entities.size < 10_000) {
+                                val name = parser.getAttributeValue(null, "name").orEmpty()
+                                if (name.isNotBlank()) {
+                                    entities.add(
+                                        IsaacEntityDefinition(
+                                            name,
+                                            parser.getAttributeValue(null, "id"),
+                                            parser.getAttributeValue(null, "variant"),
+                                            parser.getAttributeValue(null, "subtype")
+                                        )
                                     )
-                                )
+                                }
                             }
-                        }
-                    } }.onFailure { warnings.add("entities2.xml: ${it.message ?: "parse error"}") }
+                        } }.onFailure { warnings.add("entities2.xml: ${it.message ?: "parse error"}") }
+                    } else if (xmlName in CONFIG_XML_FILES && xmlRecords.size < MAX_RETAINED_XML_RECORDS) {
+                        runCatching {
+                            val input = appContext.contentResolver.openInputStream(current.file.uri)
+                                ?: throw IllegalStateException("Cannot open ${current.file.name}")
+                            input.use { stream ->
+                                val remaining = MAX_RETAINED_XML_RECORDS - xmlRecords.size
+                                xmlRecords.addAll(GameXmlMetadataParser.parse(stream, xmlName).take(remaining))
+                            }
+                        }.onFailure { warnings.add("$xmlName metadata warning: ${it.message ?: "invalid XML"}") }
+                    }
                 }
                 "anm2" -> {
                     anm2Files++
@@ -167,7 +194,7 @@ class IsaacResourceLoader(context: Context) {
         return IsaacResourceCatalog(
             entities, anm2Files, animationClips, roomFiles, roomFilesParsed,
             roomTemplates, roomSpawnStacks, roomEntityEntries, textureFiles,
-            audioFiles, visited, anm2Documents, roomLibrary.toList(), truncated, warnings.distinct()
+            audioFiles, visited, anm2Documents, roomLibrary.toList(), xmlRecords.toList(), truncated, warnings.distinct()
         )
     }
 
