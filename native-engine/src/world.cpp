@@ -51,12 +51,20 @@ void World::tick(float deltaSeconds) {
         throw std::invalid_argument("deltaSeconds must be finite and in [0, 0.25]");
 
     shootCooldown_ = std::max(0.0F, shootCooldown_ - deltaSeconds);
+    contactDamageCooldown_ = std::max(0.0F, contactDamageCooldown_ - deltaSeconds);
+    const auto initialPlayer = std::find_if(entities_.begin(), entities_.end(),
+        [](const Entity& entity) { return entity.active && entity.kind == EntityKind::Player; });
+    const Vec2 playerPosition = initialPlayer == entities_.end() ? Vec2{} : initialPlayer->position;
     const float moveMagnitude = length(input_.move);
     const Vec2 movement = moveMagnitude > 1.0F ? normalized(input_.move) : input_.move;
 
     for (Entity& entity : entities_) {
         if (!entity.active) continue;
-        if (entity.kind == EntityKind::Player) entity.velocity = movement * kPlayerSpeed;
+        if (entity.kind == EntityKind::Player) {
+            entity.velocity = movement * kPlayerSpeed;
+        } else if (entity.kind == EntityKind::Enemy) {
+            entity.velocity = normalized(playerPosition + Vec2{-entity.position.x, -entity.position.y}) * 32.0F;
+        }
         entity.position = entity.position + entity.velocity * deltaSeconds;
         if (entity.kind == EntityKind::Tear) {
             entity.lifetime -= deltaSeconds;
@@ -84,6 +92,23 @@ void World::tick(float deltaSeconds) {
             tear.active = true;
             entities_.push_back(tear);
             shootCooldown_ = kShotInterval;
+        }
+    }
+
+    // Enemies chase the player and deal periodic contact damage.
+    if (contactDamageCooldown_ <= 0.0F) {
+        auto playerIt = std::find_if(entities_.begin(), entities_.end(),
+            [](const Entity& entity) { return entity.active && entity.kind == EntityKind::Player; });
+        if (playerIt != entities_.end()) {
+            for (const Entity& enemy : entities_) {
+                if (!enemy.active || enemy.kind != EntityKind::Enemy) continue;
+                const float combinedRadius = playerIt->radius + enemy.radius;
+                if (distanceSquared(playerIt->position, enemy.position) <= combinedRadius * combinedRadius) {
+                    playerIt->health = std::max(0.0F, playerIt->health - 1.0F);
+                    contactDamageCooldown_ = 0.75F;
+                    break;
+                }
+            }
         }
     }
 
