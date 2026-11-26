@@ -45,7 +45,7 @@ data class IsaacResourceCatalog(
         append("\nFiles visited: ").append(filesVisited)
         if (truncated) append("\nScan reached its safety limit.")
         if (warnings.isNotEmpty()) append("\nWarnings: ").append(warnings.take(3).joinToString("; "))
-        append("\nThis indexes metadata only; rendering and room decoding are still pending.")
+        append("\nSTB room templates are decoded; full room rendering and floor generation are still pending.")
     }
 }
 
