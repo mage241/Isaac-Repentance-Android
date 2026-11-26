@@ -210,7 +210,16 @@ class IsaacResourceLoader(context: Context) {
     }
 
     private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int): DocumentFile? {
-        if (root.isDirectory && root.name.equals("resources", true)) return root
+        // Repentance and Repentance+ installations can be selected at different
+        // directory levels. Never accept an unrelated folder merely because it
+        // happens to be named "resources": require the shared game-data layout.
+        fun isGameResources(folder: DocumentFile): Boolean {
+            if (!folder.isDirectory) return false
+            val names = folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet()
+            return "gfx" in names && ("rooms" in names || "xml" in names)
+        }
+
+        if (isGameResources(root)) return root
         val queue = ArrayDeque<Node>()
         queue.add(Node(root, 0, ""))
         var visited = 0
@@ -218,7 +227,7 @@ class IsaacResourceLoader(context: Context) {
             val current = queue.removeFirst()
             visited++
             if (!current.file.isDirectory) continue
-            if (current.file.name.equals("resources", true)) return current.file
+            if (isGameResources(current.file)) return current.file
             if (current.depth < maxDepth) {
                 current.file.listFiles().forEach { child ->
                     val childName = child.name.orEmpty()
