@@ -409,6 +409,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun drawHud(c: Canvas) {
+        drawDiscoveredRoomMap(c)
         // Prototype room labels, wave counters and hand-drawn HUD placeholders are
         // intentionally hidden. The production HUD will be rendered from original
         // Repentance+ assets once its atlas/layout implementation is in place.
@@ -424,6 +425,78 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
             c.drawText("Tap anywhere to try again", roomW / 2f, roomH / 2f + 18f * u, p)
             p.textAlign = Paint.Align.LEFT
         }
+    }
+
+    /**
+     * Small map built only from the generated floor graph and rooms the player has
+     * actually visited. Unvisited rooms are deliberately hidden rather than revealed.
+     */
+    private fun drawDiscoveredRoomMap(c: Canvas) {
+        val layout = floorLayout ?: return
+        val discovered = layout.rooms.filter { it.id in visitedFloorRooms }
+        if (discovered.isEmpty()) return
+
+        val u = unit
+        val panelWidth = 112f * u
+        val panelHeight = 76f * u
+        val panel = RectF(
+            room.right - panelWidth - 7f * u,
+            room.top + 7f * u,
+            room.right - 7f * u,
+            room.top + panelHeight + 7f * u
+        )
+        fill(c, 0xC918151D)
+        c.drawRoundRect(panel, 5f * u, 5f * u, p)
+        stroke(c, 0x887C6A5A, 1f * u)
+        c.drawRoundRect(panel, 5f * u, 5f * u, p)
+
+        p.color = color(0xFFE7D4B7)
+        p.textAlign = Paint.Align.LEFT
+        p.textSize = 6.5f * u
+        c.drawText("MAP", panel.left + 6f * u, panel.top + 10f * u, p)
+
+        val minX = discovered.minOf { it.mapX }
+        val maxX = discovered.maxOf { it.mapX }
+        val minY = discovered.minOf { it.mapY }
+        val maxY = discovered.maxOf { it.mapY }
+        val cellW = 7f * u
+        val cellH = 6f * u
+        val gap = 2.5f * u
+        val contentWidth = (maxX - minX + 1) * (cellW + gap) - gap
+        val contentHeight = (maxY - minY + 1) * (cellH + gap) - gap
+        val availableWidth = panel.width - 14f * u
+        val availableHeight = panel.height - 22f * u
+        val scale = minOf(1f, availableWidth / contentWidth.coerceAtLeast(1f),
+            availableHeight / contentHeight.coerceAtLeast(1f))
+        val drawW = cellW * scale
+        val drawH = cellH * scale
+        val drawGap = gap * scale
+        val originX = panel.centerX() - contentWidth * scale / 2f
+        val originY = panel.top + 16f * u + (availableHeight - contentHeight * scale) / 2f
+
+        fun center(roomId: Int): Pair<Float, Float>? {
+            val item = discovered.firstOrNull { it.id == roomId } ?: return null
+            val x = originX + (item.mapX - minX) * (drawW + drawGap) + drawW / 2f
+            val y = originY + (item.mapY - minY) * (drawH + drawGap) + drawH / 2f
+            return x to y
+        }
+
+        // Draw only links whose two endpoints have both been discovered.
+        layout.connections.forEach { edge ->
+            val from = center(edge.fromRoomId) ?: return@forEach
+            val to = center(edge.toRoomId) ?: return@forEach
+            stroke(c, 0xFF8B8178, max(1f, .8f * u * scale))
+            c.drawLine(from.first, from.second, to.first, to.second, p)
+        }
+
+        discovered.forEach { item ->
+            val x = originX + (item.mapX - minX) * (drawW + drawGap)
+            val y = originY + (item.mapY - minY) * (drawH + drawGap)
+            val color = if (item.id == currentFloorRoomId) 0xFFFFD477 else 0xFFB8ADB0
+            fill(c, color)
+            c.drawRect(x, y, x + drawW, y + drawH, p)
+        }
+        p.textAlign = Paint.Align.LEFT
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
