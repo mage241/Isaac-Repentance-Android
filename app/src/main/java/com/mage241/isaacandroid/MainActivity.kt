@@ -115,10 +115,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun uriLooksLikeResources(uri: Uri): Boolean {
-        val folder = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, uri) ?: return false
-        if (!folder.isDirectory) return false
-        val names = folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet()
-        return "gfx" in names && ("rooms" in names || "xml" in names)
+        val selected = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, uri) ?: return false
+        if (!selected.isDirectory) return false
+        fun isResourcesRoot(folder: androidx.documentfile.provider.DocumentFile): Boolean {
+            val names = runCatching { folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet() }
+                .getOrDefault(emptySet())
+            return "gfx" in names && ("rooms" in names || "xml" in names)
+        }
+        if (isResourcesRoot(selected)) return true
+        data class Pending(val folder: androidx.documentfile.provider.DocumentFile, val depth: Int)
+        val queue = java.util.ArrayDeque<Pending>()
+        queue.add(Pending(selected, 0))
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 30_000) {
+            val current = queue.removeFirst()
+            visited++
+            if (!current.folder.isDirectory) continue
+            if (isResourcesRoot(current.folder)) return true
+            if (current.depth < 12) {
+                runCatching { current.folder.listFiles().filter { it.isDirectory } }
+                    .getOrDefault(emptyList())
+                    .forEach { queue.add(Pending(it, current.depth + 1)) }
+            }
+        }
+        return false
     }
 
     private fun scanGameData() {
