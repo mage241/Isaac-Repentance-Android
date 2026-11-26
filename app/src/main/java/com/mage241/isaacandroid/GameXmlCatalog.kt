@@ -28,7 +28,8 @@ data class GameStageDefinition(
     val roomFile: String?,
     val musicId: Int?,
     val backdropId: Int?,
-    val attributes: Map<String, String>
+    val attributes: Map<String, String>,
+    val rootPath: String? = null
 )
 
 data class GameItemPoolEntry(
@@ -37,21 +38,6 @@ data class GameItemPoolEntry(
     val weight: Float?,
     val decreaseBy: Float?,
     val removeOn: Float?
-)
-
-data class GameAchievementDefinition(
-    val id: Int,
-    val text: String?,
-    val graphics: String?,
-    val attributes: Map<String, String>
-)
-
-data class GamePocketItemDefinition(
-    val id: Int,
-    val kind: String,
-    val nameKey: String?,
-    val descriptionKey: String?,
-    val attributes: Map<String, String>
 )
 
 data class GameAchievementDefinition(
@@ -104,21 +90,26 @@ class GameXmlCatalog(records: List<GameXmlRecord>) {
     fun stages(): List<GameStageDefinition> = find(GameXmlQuery(sourceFile = "stages.xml", tag = "stage"))
         .mapNotNull { record ->
             val id = record.attributes["id"]?.toIntOrNull() ?: return@mapNotNull null
+            val rootKey = if (id in 19..25) "greedroot" else "root"
+            val root = record.parentAttributes.entries.firstOrNull { it.key.equals(rootKey, true) }?.value
             GameStageDefinition(
                 id, record.attributes["name"], record.attributes["path"],
                 record.attributes["music"]?.toIntOrNull(),
                 record.attributes["backdrop"]?.toIntOrNull(),
-                record.attributes
+                record.attributes, root
             )
         }
 
     fun roomsForStage(stageId: Int, roomLibrary: StbRoomLibrary, includeSpecialRooms: Boolean = true): List<StbRoomTemplate> {
         val stage = stages().firstOrNull { it.id == stageId } ?: return emptyList()
-        val roomFile = stage.roomFile?.substringAfterLast('/')?.substringBeforeLast('.')?.plus(".stb")
+        val fileName = stage.roomFile?.substringAfterLast('/')?.substringBeforeLast('.')?.plus(".stb")
             ?: return emptyList()
-        val stageRooms = roomLibrary.matching(RoomTemplateQuery(sourceFile = roomFile))
-        if (!includeSpecialRooms || roomFile.equals("00.special rooms.stb", true)) return stageRooms
-        return stageRooms + roomLibrary.matching(RoomTemplateQuery(sourceFile = "00.special rooms.stb"))
+        val root = stage.rootPath?.replace('\\', '/')?.trimStart('/')?.let {
+            if (it.endsWith('/')) it else "$it/"
+        } ?: "rooms/"
+        val stageRooms = roomLibrary.matching(RoomTemplateQuery(sourceFile = root + fileName))
+        if (!includeSpecialRooms || fileName.equals("00.special rooms.stb", true)) return stageRooms
+        return stageRooms + roomLibrary.matching(RoomTemplateQuery(sourceFile = root + "00.special rooms.stb"))
     }
 
     fun achievements(): List<GameAchievementDefinition> =
