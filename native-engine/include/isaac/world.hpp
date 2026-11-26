@@ -31,5 +31,6 @@ private:
     RoomBounds bounds_; std::vector<Entity> entities_; InputState input_{};
     std::uint32_t nextId_{1}; std::uint64_t tickCount_{0};
     float shootCooldown_{0.0F};
+    float contactDamageCooldown_{0.0F};
 };
 } // namespace isaac
