@@ -21,14 +21,19 @@ object GameRuntimeStore {
         "boot.mjs",
         "boot.wasm",
         "isaac.segs.bin",
-        "instance_index.json"
+        "instance_index.json",
+        "dist.json"
     )
 
     fun directory(context: Context) = File(context.filesDir, "game-runtime")
 
+    private fun hasCompleteDistribution(root: File): Boolean {
+        return requiredFiles.all { File(root, it).isFile } &&
+            File(root, "instance").isDirectory
+    }
+
     fun isInstalled(context: Context): Boolean {
-        val root = directory(context)
-        return requiredFiles.all { File(root, it).isFile }
+        return hasCompleteDistribution(directory(context))
     }
 
     @Throws(Exception::class)
@@ -97,7 +102,8 @@ object GameRuntimeStore {
                 "This ZIP is not a game runtime build. It must contain play.html, boot.wasm and the game files."
             )
 
-            val missing = requiredFiles.filterNot { File(candidate, it).isFile }
+            val missing = requiredFiles.filterNot { File(candidate, it).isFile }.toMutableList()
+            if (!File(candidate, "instance").isDirectory) missing += "instance/"
             if (missing.isNotEmpty()) {
                 throw IllegalArgumentException("The runtime ZIP is incomplete. Missing: " + missing.joinToString())
             }
