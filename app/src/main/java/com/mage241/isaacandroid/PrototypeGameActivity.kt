@@ -36,11 +36,14 @@ class PrototypeGameActivity : Activity() {
                 val enemyResult = runCatching {
                     Anm2CanvasRenderer.load(this, gameTree, "gfx/010.000_frowning gaper.anm2", "WalkVert")
                 }
+                val backdropResult = runCatching { StageBackdropAssets.load(this, gameTree, 1) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
                         playerResult.getOrNull()?.close()
                         enemyResult.getOrNull()?.close()
+                        backdropResult.getOrNull()?.close()
                     } else {
+                        view.setStageBackdropAssets(backdropResult.getOrNull())
                         view.setSpriteRenderers(
                             playerResult.getOrNull(),
                             enemyResult.getOrNull(),
@@ -104,6 +107,20 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var spriteRenderer: Anm2CanvasRenderer? = null
     private var enemySpriteRenderer: Anm2CanvasRenderer? = null
     private var spriteLoadError: String = "Select the original Repentance+ resources folder to load game sprites."
+    private var stageBackdropAssets: StageBackdropAssets? = null
+    private var roomShapeId: Int = 1
+
+    fun setStageBackdropAssets(assets: StageBackdropAssets?) {
+        stageBackdropAssets?.close()
+        stageBackdropAssets = assets
+        invalidate()
+    }
+
+    fun setRoomShape(shapeId: Int) {
+        require(RoomShapeCatalog.get(shapeId) != null) { "Unknown room shape: $shapeId" }
+        roomShapeId = shapeId
+        invalidate()
+    }
 
     fun setSpriteRenderers(player: Anm2CanvasRenderer?, enemy: Anm2CanvasRenderer?, error: String = "") {
         releaseRenderer()
@@ -116,8 +133,10 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     fun releaseRenderer() {
         spriteRenderer?.close()
         enemySpriteRenderer?.close()
+        stageBackdropAssets?.close()
         spriteRenderer = null
         enemySpriteRenderer = null
+        stageBackdropAssets = null
     }
 
     private val unit get() = min(roomW, roomH) / 240f
@@ -239,6 +258,8 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         // stage backdrop/tilemap renderer is connected, keep the playfield neutral
         // rather than presenting invented artwork as original game content.
         c.drawColor(color(0xFF100E13))
+        // Non-1x1 room shapes use their actual stage-specific floor textures.
+        stageBackdropAssets?.drawRoomFloor(c, room, roomShapeId)
         p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
         p.textSize = 13f * unit
         p.color = color(0xFFFFD6A0)
