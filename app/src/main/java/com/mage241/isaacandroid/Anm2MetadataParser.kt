@@ -50,7 +50,7 @@ data class Anm2Document(
         var tick = (elapsedSeconds.coerceAtLeast(0f) * (fps ?: 30).coerceAtLeast(1)).toLong()
         tick = if (animation.loop) tick % totalTicks else tick.coerceAtMost(totalTicks - 1L)
         for (frame in frames) {
-            val duration = frame.delay.coerceAtLeast(1)
+            val duration = frame.delay.coerceAtLeast(1).toLong()
             if (tick < duration) return frame
             tick -= duration
         }
