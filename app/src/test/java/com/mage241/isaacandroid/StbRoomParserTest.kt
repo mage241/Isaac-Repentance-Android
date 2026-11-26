@@ -20,7 +20,7 @@ class StbRoomParserTest {
         assertEquals(0L, room.subtype)
         assertEquals(1, room.difficulty)
         assertEquals("Test", room.name)
-        assertEquals(1.0f, room.weight)
+        assertEquals(1.0f, room.weight, 0f)
         assertEquals(11, room.width)
         assertEquals(7, room.height)
         assertEquals(1, room.shape)
@@ -54,22 +54,22 @@ class StbRoomParserTest {
         bytes.putInt(1) // type
         bytes.putInt(12) // variant
         bytes.putInt(0) // subtype
-        bytes.put(1) // difficulty
-        bytes.putShort(4) // UTF-8 name length
+        bytes.put(1.toByte()) // difficulty
+        bytes.putShort(4.toShort()) // UTF-8 name length
         bytes.put("Test".toByteArray(Charsets.UTF_8))
         bytes.putFloat(1.0f)
-        bytes.put(11) // stored width
-        bytes.put(7) // stored height
+        bytes.put(11.toByte()) // stored width
+        bytes.put(7.toByte()) // stored height
         bytes.put(1) // shape
         bytes.put(1) // door count
-        bytes.putShort(1) // spawn stack count
-        bytes.putShort(6)
-        bytes.putShort(0)
+        bytes.putShort(1.toShort()) // spawn stack count
+        bytes.putShort(6.toShort())
+        bytes.putShort(0.toShort())
         bytes.put(1) // door exists
         bytes.putShort(6)
-        bytes.putShort(3)
+        bytes.putShort(3.toShort())
         bytes.put(1) // entity count
-        bytes.putShort(10)
+        bytes.putShort(10.toShort())
         bytes.putShort(0)
         bytes.putShort(0)
         bytes.putFloat(1.0f)
