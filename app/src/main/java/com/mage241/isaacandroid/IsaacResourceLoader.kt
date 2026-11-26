@@ -31,6 +31,9 @@ data class IsaacResourceCatalog(
     val truncated: Boolean,
     val warnings: List<String>
 ) {
+    val roomSelectionLibrary: StbRoomLibrary get() = StbRoomLibrary(roomLibrary)
+    val entityCatalog: IsaacEntityCatalog get() = IsaacEntityCatalog(entities)
+
     fun summary(): String = buildString {
         append("Native resource metadata loaded")
         append("\nEntity definitions: ").append(entities.size)
