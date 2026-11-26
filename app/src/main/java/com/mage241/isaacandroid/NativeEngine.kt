@@ -8,6 +8,7 @@ internal object NativeEngine {
     external fun nativeSetInput(handle: Long, moveX: Float, moveY: Float, shootX: Float, shootY: Float)
     external fun nativeTick(handle: Long, deltaSeconds: Float)
     external fun nativeClearRoom(handle: Long)
+    external fun nativeSetPlayerHealth(handle: Long, health: Float): Boolean
     external fun nativeSpawnEnemy(handle: Long, x: Float, y: Float, health: Float): Int
     /** Packed records: kind, id, x, y, radius, health. */
     external fun nativeSnapshot(handle: Long): FloatArray
