@@ -35,13 +35,19 @@ class PrototypeGameActivity : Activity() {
         val gameTree = GameInstallManager(this).getGameFolder()
         if (gameTree != null) {
             Thread {
-                val result = runCatching { Anm2CanvasRenderer.load(this, gameTree) }
+                val playerResult = runCatching { Anm2CanvasRenderer.load(this, gameTree) }
+                val enemyResult = runCatching {
+                    Anm2CanvasRenderer.load(this, gameTree, "gfx/010.000_frowning gaper.anm2", "WalkVert")
+                }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
-                        result.getOrNull()?.close()
+                        playerResult.getOrNull()?.close()
+                        enemyResult.getOrNull()?.close()
                     } else {
-                        result.onSuccess { view.setSpriteRenderer(it) }
-                            .onFailure { Toast.makeText(this, "Player sprites unavailable: ${it.message}", Toast.LENGTH_LONG).show() }
+                        view.setSpriteRenderers(playerResult.getOrNull(), enemyResult.getOrNull())
+                        if (playerResult.isFailure && enemyResult.isFailure) {
+                            Toast.makeText(this, "Original sprites unavailable: ${playerResult.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }.start()
@@ -88,16 +94,20 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var gameOver = false
     private var wave = 1
     private var spriteRenderer: Anm2CanvasRenderer? = null
+    private var enemySpriteRenderer: Anm2CanvasRenderer? = null
 
-    fun setSpriteRenderer(renderer: Anm2CanvasRenderer) {
-        spriteRenderer?.close()
-        spriteRenderer = renderer
+    fun setSpriteRenderers(player: Anm2CanvasRenderer?, enemy: Anm2CanvasRenderer?) {
+        releaseRenderer()
+        spriteRenderer = player
+        enemySpriteRenderer = enemy
         invalidate()
     }
 
     fun releaseRenderer() {
         spriteRenderer?.close()
+        enemySpriteRenderer?.close()
         spriteRenderer = null
+        enemySpriteRenderer = null
     }
 
     private val unit get() = min(roomW, roomH) / 240f
@@ -317,6 +327,11 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val bob = sin(e.phase)*1.2f*u
         val x=e.x; val y=e.y+bob
         oval(c, x-13*u, y+9*u, x+13*u, y+15*u, 0x550D0B0D)
+        val dx = playerX - e.x
+        val dy = playerY - e.y
+        val animation = if (abs(dx) > abs(dy)) "WalkHori" else "WalkVert"
+        val alpha = if (e.hitFlash > 0f) 150 else 255
+        if (enemySpriteRenderer?.draw(c, animation, elapsed + e.phase, x, y, u, alpha) == true) return
         val body = if (e.hitFlash > 0f) 0xFFFFE4B4 else 0xFF9B6D70
         val path = Path().apply {
             moveTo(x-12*u,y+5*u)
