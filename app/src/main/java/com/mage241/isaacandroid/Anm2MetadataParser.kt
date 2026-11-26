@@ -59,8 +59,8 @@ data class Anm2Document(
 
     /** Resolve an ANM2-relative spritesheet reference to a path below resources/. */
     fun resolveSpriteSheetResourcePath(sourceRelativePath: String, spriteSheetId: Int): String? {
-        val sheet = resolveSpriteSheet(spriteSheetId)?.replace('\\\\', '/') ?: return null
-        val source = sourceRelativePath.replace('\\\\', '/')
+        val sheet = resolveSpriteSheet(spriteSheetId)?.replace('\\', '/') ?: return null
+        val source = sourceRelativePath.replace('\\', '/')
         require(!source.startsWith('/') && source.split('/').none { it == ".." || it == "." }) {
             "Unsafe ANM2 source path"
         }
