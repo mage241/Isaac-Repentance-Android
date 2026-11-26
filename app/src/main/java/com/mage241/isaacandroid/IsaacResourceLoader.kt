@@ -179,7 +179,7 @@ class IsaacResourceLoader(context: Context) {
                             roomFilesParsed++
                             roomTemplates += decoded.rooms.size
                             val remainingCapacity = MAX_RETAINED_ROOM_TEMPLATES - roomLibrary.size
-                            if (remainingCapacity > 0) roomLibrary.addAll(decoded.rooms.take(remainingCapacity))
+                            if (remainingCapacity > 0) roomLibrary.addAll(decoded.rooms.take(remainingCapacity).map { it.copy(sourceFile = current.file.name.orEmpty()) })
                             roomSpawnStacks += decoded.spawnStackCount
                             roomEntityEntries += decoded.entityEntryCount
                         }
