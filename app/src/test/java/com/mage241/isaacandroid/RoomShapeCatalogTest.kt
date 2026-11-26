@@ -12,6 +12,14 @@ class RoomShapeCatalogTest {
         assertEquals(28, RoomShapeCatalog.get(8)?.gridWidth)
         assertEquals(16, RoomShapeCatalog.get(8)?.gridHeight)
         assertEquals(12, RoomShapeCatalog.all().size)
+        assertEquals(15, RoomShapeCatalog.get(2)?.gridWidth)
+        assertEquals(9, RoomShapeCatalog.get(2)?.gridHeight)
+        assertEquals(15, RoomShapeCatalog.get(3)?.gridWidth)
+        assertEquals(9, RoomShapeCatalog.get(3)?.gridHeight)
+        assertEquals(15, RoomShapeCatalog.get(5)?.gridWidth)
+        assertEquals(16, RoomShapeCatalog.get(5)?.gridHeight)
+        assertEquals(28, RoomShapeCatalog.get(7)?.gridWidth)
+        assertEquals(9, RoomShapeCatalog.get(7)?.gridHeight)
     }
 
     @Test fun validatesStoredDimensionsAndOffsetDoorCoordinates() {
