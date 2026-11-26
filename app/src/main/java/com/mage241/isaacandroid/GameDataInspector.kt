@@ -129,7 +129,6 @@ class GameDataInspector(context: Context) {
         )
     }
 
-    private val extensionCounts = mutableMapOf<String, Int>()
 
     private fun emptyReport() = GameDataReport(
         0, false, false, false, false, false, false, emptyMap(), false
