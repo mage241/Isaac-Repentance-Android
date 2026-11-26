@@ -76,6 +76,27 @@ async function testJspi(){
 }
 testJspi();
 
+async function testWasmStreaming(){
+ if(!wasm||typeof WebAssembly.instantiateStreaming!=='function'||typeof Response==='undefined'){
+  row('WebAssembly streaming',false,'instantiateStreaming or Response is unavailable'); return;
+ }
+ const bytes=new Uint8Array([
+  0x00,0x61,0x73,0x6d,0x01,0x00,0x00,0x00,
+  0x01,0x05,0x01,0x60,0x00,0x01,0x7f,
+  0x03,0x02,0x01,0x00,
+  0x07,0x07,0x01,0x03,0x72,0x75,0x6e,0x00,0x00,
+  0x0a,0x06,0x01,0x04,0x00,0x41,0x2a,0x0b
+ ]);
+ try{
+  const response=new Response(bytes,{headers:{'Content-Type':'application/wasm'}});
+  const result=await WebAssembly.instantiateStreaming(Promise.resolve(response),{});
+  const answer=result.instance.exports.run();
+  row('WebAssembly streaming',answer===42,
+    answer===42?'A valid application/wasm response compiled and executed through instantiateStreaming':'Unexpected result: '+String(answer));
+ }catch(error){row('WebAssembly streaming',false,String(error));}
+}
+testWasmStreaming();
+
 let gl2=false;
 try{
  const canvas=document.createElement('canvas');
