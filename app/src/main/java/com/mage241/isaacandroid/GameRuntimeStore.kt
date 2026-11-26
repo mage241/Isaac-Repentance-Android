@@ -180,13 +180,23 @@ object GameRuntimeStore {
                 if (!candidate.renameTo(staging)) throw IllegalStateException("Could not finish preparing the runtime.")
                 temp.deleteRecursively()
             }
-            if (destination.exists() && !destination.deleteRecursively()) {
+            // Keep the previous runtime recoverable until the new directory is in place.
+            val backup = File(context.filesDir, "game-runtime-previous")
+            if (backup.exists() && !backup.deleteRecursively()) {
                 staging.deleteRecursively()
-                throw IllegalStateException("Could not replace the previous runtime.")
+                throw IllegalStateException("Could not clear the previous runtime backup.")
+            }
+            val hadPrevious = destination.exists()
+            if (hadPrevious && !destination.renameTo(backup)) {
+                staging.deleteRecursively()
+                throw IllegalStateException("Could not move the previous runtime safely.")
             }
             if (!staging.renameTo(destination)) {
-                throw IllegalStateException("Could not install the runtime.")
+                if (hadPrevious) backup.renameTo(destination)
+                staging.deleteRecursively()
+                throw IllegalStateException("Could not install the runtime; the previous version was restored.")
             }
+            if (backup.exists()) backup.deleteRecursively()
             return destination
         } catch (error: Exception) {
             temp.deleteRecursively()
