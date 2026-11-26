@@ -49,7 +49,8 @@ class PrototypeGameActivity : Activity() {
                             enemyResult.getOrNull(),
                             listOfNotNull(
                                 playerResult.exceptionOrNull()?.let { "Isaac: ${it.message}" },
-                                enemyResult.exceptionOrNull()?.let { "Gaper: ${it.message}" }
+                                enemyResult.exceptionOrNull()?.let { "Gaper: ${it.message}" },
+                                backdropResult.exceptionOrNull()?.let { "Basement backdrop: ${it.message}" }
                             ).joinToString("\n")
                         )
                         if (playerResult.isFailure || enemyResult.isFailure) {
@@ -123,7 +124,8 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     fun setSpriteRenderers(player: Anm2CanvasRenderer?, enemy: Anm2CanvasRenderer?, error: String = "") {
-        releaseRenderer()
+        spriteRenderer?.close()
+        enemySpriteRenderer?.close()
         spriteRenderer = player
         enemySpriteRenderer = enemy
         spriteLoadError = error
@@ -254,24 +256,23 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun drawRoom(c: Canvas) {
-        // Do not synthesize a fake Isaac room from colored rectangles. Until the
-        // stage backdrop/tilemap renderer is connected, keep the playfield neutral
-        // rather than presenting invented artwork as original game content.
         c.drawColor(color(0xFF100E13))
-        // Non-1x1 room shapes use their actual stage-specific floor textures.
-        stageBackdropAssets?.drawRoomFloor(c, room, roomShapeId)
-        p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-        p.textSize = 13f * unit
-        p.color = color(0xFFFFD6A0)
-        p.textAlign = Paint.Align.CENTER
-        c.drawText("BASEMENT ROOM RENDERER NOT CONNECTED", roomW / 2f, roomH * .16f, p)
-        if (spriteLoadError.isNotBlank()) {
-            p.textSize = 9f * unit
-            p.color = color(0xFFE0D7D0)
-            val message = spriteLoadError.lineSequence().firstOrNull().orEmpty().take(72)
-            c.drawText(message, roomW / 2f, roomH * .20f, p)
+        val floorDrawn = stageBackdropAssets?.drawRoomFloor(c, room, roomShapeId) == true
+        if (!floorDrawn) {
+            p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            p.textSize = 13f * unit
+            p.color = color(0xFFFFD6A0)
+            p.textAlign = Paint.Align.CENTER
+            c.drawText("ORIGINAL BASEMENT FLOOR ASSET NOT AVAILABLE", roomW / 2f, roomH * .16f, p)
+            val detail = stageBackdropAssets?.runtimeWarnings?.firstOrNull()
+                ?: spriteLoadError.lineSequence().firstOrNull().orEmpty()
+            if (detail.isNotBlank()) {
+                p.textSize = 9f * unit
+                p.color = color(0xFFE0D7D0)
+                c.drawText(detail.take(88), roomW / 2f, roomH * .20f, p)
+            }
+            p.textAlign = Paint.Align.LEFT
         }
-        p.textAlign = Paint.Align.LEFT
     }
 
     private fun drawIsaac(c: Canvas) {
