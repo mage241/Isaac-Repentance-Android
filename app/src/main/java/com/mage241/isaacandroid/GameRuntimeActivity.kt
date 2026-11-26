@@ -165,7 +165,7 @@ class GameRuntimeActivity : Activity() {
         ): WebResourceResponse? {
             val url = request?.url ?: return null
             if (url.host != "isaac.local") return errorResponse(403, "Blocked")
-            return serve(url)
+            return serve(url, request.requestHeaders)
         }
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -196,7 +196,7 @@ class GameRuntimeActivity : Activity() {
             }
         }
 
-        private fun serve(uri: Uri): WebResourceResponse {
+        private fun serve(uri: Uri, requestHeaders: Map<String, String>): WebResourceResponse {
             return try {
                 val relative = Uri.decode(uri.encodedPath ?: "/").removePrefix("/").ifBlank { "play.html" }
                 if (relative.split('/').any { it == ".." } || relative.contains('\\')) {
@@ -206,6 +206,39 @@ class GameRuntimeActivity : Activity() {
                 val rootPath = root.canonicalFile.path + File.separator
                 if (!file.path.startsWith(rootPath) || !file.isFile) {
                     return errorResponse(404, "File not found")
+                }
+
+                val rangeHeader = requestHeaders.entries
+                    .firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
+                if (rangeHeader != null) {
+                    val match = Regex("^bytes=(\\d+)-(\\d*)$").matchEntire(rangeHeader.trim())
+                        ?: return rangeErrorResponse(file.length())
+                    val start = match.groupValues[1].toLongOrNull()
+                        ?: return rangeErrorResponse(file.length())
+                    val requestedEnd = match.groupValues[2].takeIf { it.isNotEmpty() }?.toLongOrNull()
+                        ?: (file.length() - 1L)
+                    if (start < 0L || start >= file.length() || requestedEnd < start ||
+                        requestedEnd - start + 1L > 16L * 1024L * 1024L) {
+                        return rangeErrorResponse(file.length())
+                    }
+                    val end = minOf(requestedEnd, file.length() - 1L)
+                    val bytes = readSlice(file, start, end - start + 1L)
+                    val mime = mimeType(file.name)
+                    return WebResourceResponse(
+                        mime,
+                        if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "UTF-8" else null,
+                        206,
+                        "Partial Content",
+                        mapOf(
+                            "Cache-Control" to "no-cache",
+                            "Access-Control-Allow-Origin" to "https://isaac.local",
+                            "Accept-Ranges" to "bytes",
+                            "Content-Range" to "bytes $start-$end/${file.length()}",
+                            "Content-Length" to bytes.size.toString(),
+                            "X-Content-Type-Options" to "nosniff"
+                        ),
+                        ByteArrayInputStream(bytes)
+                    )
                 }
 
                 val offset = uri.getQueryParameter("off")?.toLongOrNull()
@@ -302,6 +335,19 @@ class GameRuntimeActivity : Activity() {
             "txt" -> "text/plain"
             else -> "application/octet-stream"
         }
+
+        private fun rangeErrorResponse(total: Long) = WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            416,
+            "Range Not Satisfiable",
+            mapOf(
+                "Cache-Control" to "no-store",
+                "Content-Range" to "bytes */$total",
+                "Accept-Ranges" to "bytes"
+            ),
+            ByteArrayInputStream(ByteArray(0))
+        )
 
         private fun errorResponse(code: Int, message: String) = WebResourceResponse(
             "text/plain",
