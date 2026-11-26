@@ -48,21 +48,47 @@ data class GeneratedFloorLayout(
  * It does not fabricate room templates, door positions, or spawn contents.
  */
 class SeededFloorLayoutGenerator(templates: List<StbRoomTemplate>) {
-    private val candidates = templates.filter { room ->
+    private companion object {
+        // Isaac's room config identifies the normal room class as 1. Runtime logs
+        // identify the canonical Start Room as type 1, variant 2.
+        const val ROOM_TYPE_DEFAULT = 1L
+        const val START_ROOM_VARIANT = 2L
+    }
+
+    private fun hasSupportedGeometry(room: StbRoomTemplate): Boolean {
         val shape = if (room.shape == 0) 1 else room.shape
-        shape == 1 && room.width == 13 && room.height == 7 &&
+        return shape == 1 && room.width == 13 && room.height == 7 &&
             RoomShapeCatalog.validate(room).isValid &&
             room.doors.any { it.exists && directionFor(it) != null }
     }
 
+    private val startCandidates = templates.filter { room ->
+        room.type == ROOM_TYPE_DEFAULT &&
+            room.variant == START_ROOM_VARIANT &&
+            hasSupportedGeometry(room) &&
+            room.spawns.none { stack -> stack.entities.isNotEmpty() }
+    }
+
+    // The ordinary-room pool must never contain special rooms or the Start Room.
+    private val candidates = templates.filter { room ->
+        room.type == ROOM_TYPE_DEFAULT &&
+            room.variant != START_ROOM_VARIANT &&
+            hasSupportedGeometry(room)
+    }
+
     fun generate(seed: Long, targetRoomCount: Int = 9): GeneratedFloorLayout {
         require(targetRoomCount in 2..24) { "Floor room count must be between 2 and 24" }
-        require(candidates.isNotEmpty()) { "No valid 1x1 STB room templates with usable doors were found" }
+        require(startCandidates.isNotEmpty()) {
+            "No empty Start Room template (type=1, variant=2) with supported 1x1 geometry was found"
+        }
+        require(candidates.isNotEmpty()) {
+            "No ordinary ROOM_DEFAULT templates with supported 1x1 geometry were found"
+        }
 
         val random = Random(seed)
         val rooms = linkedMapOf<Pair<Int, Int>, PlacedRoom>()
         val connections = mutableListOf<FloorConnection>()
-        val first = chooseTemplate(random, emptySet()) ?: error("No eligible starting room template")
+        val first = chooseWeighted(startCandidates, random) ?: error("No eligible Start Room template")
         val start = PlacedRoom(0, 0, 0, first, enabledDoors(first))
         rooms[0 to 0] = start
 
@@ -104,6 +130,18 @@ class SeededFloorLayoutGenerator(templates: List<StbRoomTemplate>) {
         existing: Collection<PlacedRoom>
     ): Boolean = existing.any { other ->
         other.id != parentId && kotlin.math.abs(other.mapX - x) + kotlin.math.abs(other.mapY - y) == 1
+    }
+
+    private fun chooseWeighted(templates: List<StbRoomTemplate>, random: Random): StbRoomTemplate? {
+        if (templates.isEmpty()) return null
+        val total = templates.sumOf { it.weight.toDouble().coerceAtLeast(0.0) }
+        if (total <= 0.0 || !total.isFinite()) return templates[random.nextInt(templates.size)]
+        var pick = random.nextDouble() * total
+        for (room in templates) {
+            pick -= room.weight.toDouble().coerceAtLeast(0.0)
+            if (pick < 0.0) return room
+        }
+        return templates.last()
     }
 
     private fun chooseTemplate(random: Random, requiredDoor: Set<CardinalDirection>): StbRoomTemplate? {
