@@ -15,9 +15,20 @@ object GameRuntimeStore {
     private const val MAX_ENTRIES = 100_000
     private const val MAX_UNPACKED_BYTES = 3L * 1024L * 1024L * 1024L
     private val requiredFiles = listOf(
+        // Every module shipped by scripts/recomp/assets/ship.py is part of
+        // the browser module graph. Missing one otherwise produces a blank
+        // WebView before the game can report a useful boot error.
         "play.html",
         "play.mjs",
         "boot_web.mjs",
+        "gamepad.mjs",
+        "menu_overlay.mjs",
+        "zip.mjs",
+        "mod_browser.mjs",
+        "mods.mjs",
+        "touch_input.mjs",
+        "touch_game.mjs",
+        "touch_controls.mjs",
         "boot.mjs",
         "boot.wasm",
         "isaac.segs.bin",
