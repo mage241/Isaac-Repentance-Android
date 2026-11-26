@@ -40,9 +40,15 @@ class PrototypeGameActivity : Activity() {
                 val backdropResult = runCatching { StageBackdropAssets.load(this, gameTree, 1) }
                 val catalogResult = runCatching { IsaacResourceLoader(this).load(gameTree) }
                 val layoutResult = catalogResult.mapCatching { catalog ->
-                    val stageRooms = catalog.xmlCatalog.roomsForStage(1, catalog.roomSelectionLibrary)
-                    val templates = stageRooms.ifEmpty { catalog.roomLibrary }
-                    SeededFloorLayoutGenerator(templates).generate(0x1A5AACL, 9) to catalog.entityCatalog
+                    when (val loaded = RunSaveFileRepository(this).load(catalog.roomLibrary)) {
+                        is RunSaveResult.Success -> Triple(loaded.save.layout, catalog.entityCatalog, loaded.save)
+                        is RunSaveResult.Failure -> {
+                            val stageRooms = catalog.xmlCatalog.roomsForStage(1, catalog.roomSelectionLibrary)
+                            val templates = stageRooms.ifEmpty { catalog.roomLibrary }
+                            val generated = SeededFloorLayoutGenerator(templates).generate(0x1A5AACL, 9)
+                            Triple(generated, catalog.entityCatalog, null)
+                        }
+                    }
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) {
@@ -51,7 +57,7 @@ class PrototypeGameActivity : Activity() {
                         backdropResult.getOrNull()?.close()
                     } else {
                         view.setStageBackdropAssets(backdropResult.getOrNull())
-                        layoutResult.getOrNull()?.let { (layout, entities) -> view.setGeneratedFloor(layout, entities) }
+                        layoutResult.getOrNull()?.let { (layout, entities, savedRun) -> view.setGeneratedFloor(layout, entities, savedRun) }
                         view.setSpriteRenderers(
                             playerResult.getOrNull(),
                             enemyResult.getOrNull(),
@@ -74,6 +80,11 @@ class PrototypeGameActivity : Activity() {
                 }
             }.start()
         }
+    }
+
+    override fun onPause() {
+        roomView?.saveRun()
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -124,17 +135,53 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var currentFloorRoomId: Int = 0
     private var roomSpawnPlans: Map<Int, RoomSpawnPlan> = emptyMap()
     private val visitedFloorRooms = linkedSetOf<Int>()
+    private val runSaveRepository = RunSaveFileRepository(context)
 
-    fun setGeneratedFloor(layout: GeneratedFloorLayout, entities: IsaacEntityCatalog) {
+    fun setGeneratedFloor(layout: GeneratedFloorLayout, entities: IsaacEntityCatalog, restored: NativeRunSave? = null) {
         floorLayout = layout
-        currentFloorRoomId = layout.rooms.first().id
+        currentFloorRoomId = restored?.currentRoomId ?: layout.rooms.first().id
         visitedFloorRooms.clear()
+        visitedFloorRooms.addAll(restored?.roomStates?.filter { it.visited }?.map { it.roomId }.orEmpty())
         visitedFloorRooms.add(currentFloorRoomId)
         roomSpawnPlans = layout.rooms.associate { room ->
             room.id to RoomSpawnPlanner(entities).plan(room.template, Random(layout.seed xor room.id.toLong()))
         }
         roomShapeId = layout.rooms.first().template.shape.let { if (it == 0) 1 else it }
+        restored?.let { save ->
+            if (nativeHandle != 0L) NativeEngine.nativeSetPlayerHealth(nativeHandle, save.health.toFloat())
+            hp = save.health.coerceIn(0, 6)
+            previousHp = hp
+            score = save.coins
+        }
         invalidate()
+    }
+
+    fun saveRun() {
+        val layout = floorLayout ?: return
+        if (nativeHandle == 0L) return
+        val currentHealth = NativeEngine.nativePlayerHealth(nativeHandle).roundToInt().coerceIn(0, 6)
+        val roomStates = layout.rooms.map { room ->
+            SavedRoomState(
+                roomId = room.id,
+                visited = room.id in visitedFloorRooms,
+                cleared = false
+            )
+        }
+        val snapshot = NativeRunSave(
+            seed = layout.seed,
+            stageId = 1,
+            characterId = 0,
+            currentRoomId = currentFloorRoomId,
+            health = currentHealth,
+            maxHealth = 6,
+            coins = score.coerceAtLeast(0),
+            keys = 0,
+            bombs = 0,
+            collectedItemIds = emptyList(),
+            layout = layout,
+            roomStates = roomStates
+        )
+        runCatching { runSaveRepository.save(snapshot) }
     }
 
     fun setStageBackdropAssets(assets: StageBackdropAssets?) {
@@ -507,6 +554,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         moveY = 0f
         movePointer = -1
         aimPointer = -1
+        saveRun()
         invalidate()
         return true
     }
