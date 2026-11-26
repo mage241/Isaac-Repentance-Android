@@ -82,8 +82,8 @@ internal class Anm2CanvasRenderer private constructor(
             val document = resources.open(animationPath).use {
                 Anm2MetadataParser.parse(it, animationPath)
             }
-            require(document.animations.any { it.name == "WalkDown" }) {
-                "The selected player ANM2 file has no WalkDown animation"
+            require(document.animations.any { it.name == requiredAnimation }) {
+                "The selected ANM2 file has no $requiredAnimation animation"
             }
             val textures = mutableMapOf<Int, Bitmap>()
             try {
