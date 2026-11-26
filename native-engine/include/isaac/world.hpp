@@ -11,7 +11,8 @@ enum class EntityKind : std::uint8_t { Player, Tear, Enemy, Pickup };
 struct Entity {
     std::uint32_t id{0}; EntityKind kind{EntityKind::Enemy};
     Vec2 position{}; Vec2 velocity{};
-    float radius{0.0F}; float health{1.0F}; bool active{true};
+    float radius{0.0F}; float health{1.0F}; float damage{1.0F};
+    float lifetime{0.0F}; bool active{true};
 };
 struct RoomBounds { float left{-160.0F}; float top{-90.0F}; float right{160.0F}; float bottom{90.0F}; };
 struct InputState { Vec2 move{}; Vec2 shoot{}; };
@@ -29,5 +30,6 @@ private:
     void clampToRoom(Entity& entity) const noexcept;
     RoomBounds bounds_; std::vector<Entity> entities_; InputState input_{};
     std::uint32_t nextId_{1}; std::uint64_t tickCount_{0};
+    float shootCooldown_{0.0F};
 };
 } // namespace isaac
