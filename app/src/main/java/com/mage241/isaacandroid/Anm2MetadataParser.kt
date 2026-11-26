@@ -72,7 +72,7 @@ object Anm2MetadataParser {
                     "Spritesheet" -> if (sheets.size < MAX_SPRITESHEETS) {
                         val id = parser.intAttr("Id") ?: sheets.size
                         val path = parser.getAttributeValue(null, "Path").orEmpty()
-                            .replace('\\\\', '/')
+                            .replace('\\', '/')
                         if (path.isNotBlank()) sheets.add(Anm2SpriteSheet(id, path))
                     }
                     "Layer" -> if (layers.size < MAX_LAYERS) {
