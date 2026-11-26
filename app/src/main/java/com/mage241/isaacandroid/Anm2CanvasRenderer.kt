@@ -69,9 +69,16 @@ internal class Anm2CanvasRenderer private constructor(
     }
 
     companion object {
-        fun load(context: Context, gameTree: Uri): Anm2CanvasRenderer {
+        fun load(context: Context, gameTree: Uri): Anm2CanvasRenderer =
+            load(context, gameTree, "gfx/001.000_player.anm2", "WalkDown")
+
+        fun load(
+            context: Context,
+            gameTree: Uri,
+            animationPath: String,
+            requiredAnimation: String
+        ): Anm2CanvasRenderer {
             val resources = GameResourceAccess(context, gameTree)
-            val animationPath = "gfx/001.000_player.anm2"
             val document = resources.open(animationPath).use {
                 Anm2MetadataParser.parse(it, animationPath)
             }
