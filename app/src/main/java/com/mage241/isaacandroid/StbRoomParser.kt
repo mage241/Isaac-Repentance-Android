@@ -20,7 +20,8 @@ data class StbRoomTemplate(
     val height: Int,
     val shape: Int,
     val doors: List<StbDoor>,
-    val spawns: List<StbSpawnStack>
+    val spawns: List<StbSpawnStack>,
+    val sourceFile: String = ""
 )
 data class StbRoomFile(
     val rooms: List<StbRoomTemplate>,
