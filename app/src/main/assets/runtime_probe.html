@@ -101,10 +101,10 @@ async function testBlobWorker(){
  if(typeof Worker==='undefined'||typeof Blob==='undefined'||!URL.createObjectURL){
   row('Blob Web Worker',false,'Worker or Blob URL support is unavailable'); return;
  }
- let worker=null, timer=null;
+ let worker=null, timer=null, url=null;
  try{
   const source='self.onmessage=e=>self.postMessage(e.data+35);';
-  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+  url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
   worker=new Worker(url);
   const answer=await new Promise((resolve,reject)=>{
    timer=setTimeout(()=>reject(new Error('Worker response timed out')),2500);
@@ -119,7 +119,7 @@ async function testBlobWorker(){
  }finally{
   if(timer)clearTimeout(timer);
   if(worker)worker.terminate();
-  if(typeof url!=='undefined')URL.revokeObjectURL(url);
+  if(url)URL.revokeObjectURL(url);
  }
 }
 testBlobWorker();
