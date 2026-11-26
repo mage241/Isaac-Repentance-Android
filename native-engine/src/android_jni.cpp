@@ -2,7 +2,8 @@
 
 #include <jni.h>
 #include <cstdint>
-#include <memory>\n#include <vector>
+#include <memory>
+#include <vector>
 
 namespace {
 struct NativeGame {
@@ -12,7 +13,8 @@ struct NativeGame {
     NativeGame() {
         isaac::Entity player;
         player.kind = isaac::EntityKind::Player;
-        player.radius = 5.0F;\n        player.health = 6.0F;
+        player.radius = 5.0F;
+        player.health = 6.0F;
         playerId = world.spawn(player);
     }
 };
