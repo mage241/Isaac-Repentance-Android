@@ -72,7 +72,7 @@ class PrototypeGameActivity : Activity() {
                         if (playerResult.isFailure || enemyResult.isFailure) {
                             Toast.makeText(
                                 this,
-                                "Some original Repentance sprites could not be loaded. Placeholder characters are disabled.",
+                                "Some original Repentance base sprites could not be loaded. Check that the selected folder contains the game resources directory.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -128,7 +128,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var wave = 1
     private var spriteRenderer: Anm2CanvasRenderer? = null
     private var enemySpriteRenderer: Anm2CanvasRenderer? = null
-    private var spriteLoadError: String = "Select the original Repentance+ resources folder to load game sprites."
+    private var spriteLoadError: String = "Select your original Repentance resources folder to load the shared base sprites."
     private var stageBackdropAssets: StageBackdropAssets? = null
     private var roomShapeId: Int = 1
     private var floorLayout: GeneratedFloorLayout? = null
