@@ -104,24 +104,26 @@ object RunSaveStore {
         val rooms = layout.rooms.associateBy { it.id }
         require(rooms.size == layout.rooms.size) { "Duplicate room IDs" }
         require(layout.connections.size == layout.rooms.size - 1) { "Floor graph must be a tree" }
+        layout.connections.forEach { edge ->
+            val from = rooms[edge.fromRoomId] ?: error("Connection references missing room")
+            val to = rooms[edge.toRoomId] ?: error("Connection references missing room")
+            require(edge.direction in from.openDoors && edge.direction.opposite() in to.openDoors) {
+                "Saved room connection has incompatible doors"
+            }
+            val (dx, dy) = edge.direction.offset()
+            require(to.mapX == from.mapX + dx && to.mapY == from.mapY + dy) {
+                "Saved room connection has invalid geometry"
+            }
+        }
         val visited = mutableSetOf<Int>()
         val queue = java.util.ArrayDeque<Int>()
         queue.add(layout.rooms.first().id)
         while (queue.isNotEmpty()) {
             val id = queue.removeFirst()
             if (!visited.add(id)) continue
-            layout.connections.filter { it.fromRoomId == id || it.toRoomId == id }.forEach { edge ->
-                val from = rooms.getValue(edge.fromRoomId)
-                val to = rooms.getValue(edge.toRoomId)
-                val direction = if (edge.fromRoomId == id) edge.direction else edge.direction.opposite()
-                require(direction in from.openDoors && direction.opposite() in to.openDoors) {
-                    "Saved room connection has incompatible doors"
-                }
-                val (dx, dy) = direction.offset()
-                require(to.mapX == from.mapX + dx && to.mapY == from.mapY + dy) {
-                    "Saved room connection has invalid geometry"
-                }
-                queue.add(if (edge.fromRoomId == id) edge.toRoomId else edge.fromRoomId)
+            layout.connections.forEach { edge ->
+                if (edge.fromRoomId == id) queue.add(edge.toRoomId)
+                else if (edge.toRoomId == id) queue.add(edge.fromRoomId)
             }
         }
         require(visited.size == layout.rooms.size) { "Saved floor layout is disconnected" }
