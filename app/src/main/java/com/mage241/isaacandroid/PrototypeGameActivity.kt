@@ -39,6 +39,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private val tears = mutableListOf<Tear>()
     private var playerX = 0f
     private var playerY = 0f
+    private var nativeHandle = 0L
     private var moveX = 0f
     private var moveY = 0f
     private var aimX = 1f
@@ -70,7 +71,16 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
 
     init {
         isFocusable = true
-        contentDescription = "Playable native room prototype. Drag the left side to move and the right side to aim and shoot."
+        nativeHandle = NativeEngine.nativeCreateWorld()
+        contentDescription = "Native C++ simulation room prototype. Drag the left side to move and the right side to aim and shoot."
+    }
+
+    override fun onDetachedFromWindow() {
+        if (nativeHandle != 0L) {
+            NativeEngine.nativeDestroyWorld(nativeHandle)
+            nativeHandle = 0L
+        }
+        super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -112,9 +122,16 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private fun update(dt: Float) {
         fireCooldown = max(0f, fireCooldown - dt)
         invulnerable = max(0f, invulnerable - dt)
-        val speed = min(roomW, roomH) * .43f
-        playerX = (playerX + moveX * speed * dt).coerceIn(room.left + 15f * unit, room.right - 15f * unit)
-        playerY = (playerY + moveY * speed * dt).coerceIn(room.top + 15f * unit, room.bottom - 15f * unit)
+        if (nativeHandle != 0L) {
+            NativeEngine.nativeSetInput(
+                nativeHandle, moveX, moveY,
+                if (aimPointer != -1) aimX else 0f,
+                if (aimPointer != -1) aimY else 0f
+            )
+            NativeEngine.nativeTick(nativeHandle, dt)
+            playerX = room.centerX() + NativeEngine.nativePlayerX(nativeHandle) * unit
+            playerY = room.centerY() + NativeEngine.nativePlayerY(nativeHandle) * unit
+        }
 
         if (aimPointer != -1 && fireCooldown <= 0f) {
             val len = hypot(aimX, aimY).coerceAtLeast(.001f)
