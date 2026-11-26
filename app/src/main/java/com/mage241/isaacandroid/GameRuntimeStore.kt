@@ -68,7 +68,8 @@ object GameRuntimeStore {
         val seen = HashSet<String>(files.length())
         val missing = ArrayList<String>()
         for (i in 0 until files.length()) {
-            val entry = files.optJSONObject(i) ?: continue
+            val entry = files.optJSONObject(i)
+                ?: throw IllegalArgumentException("dist.json contains a malformed file entry.")
             val relative = entry.optString("path")
             val size = entry.optLong("size", -1L)
             if (relative.isBlank() || relative.startsWith("/") ||
