@@ -2,6 +2,7 @@ package com.mage241.isaacandroid
 
 import android.content.Context
 import android.net.Uri
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -45,6 +46,56 @@ object GameRuntimeStore {
 
     fun isInstalled(context: Context): Boolean {
         return hasCompleteDistribution(directory(context))
+    }
+
+    /**
+     * Check the ship.py manifest before replacing the currently installed runtime.
+     * This catches mixed/truncated ZIPs without hashing multi-gigabyte game assets.
+     */
+    private fun validateManifest(root: File) {
+        val manifestFile = File(root, "dist.json")
+        val manifest = try {
+            JSONObject(manifestFile.readText(Charsets.UTF_8))
+        } catch (_: Exception) {
+            throw IllegalArgumentException("dist.json is missing or is not valid JSON.")
+        }
+        if (manifest.optString("format") != "isaac-recomp-dist/1") {
+            throw IllegalArgumentException("This runtime uses an unsupported distribution format.")
+        }
+
+        val files = manifest.optJSONArray("files")
+            ?: throw IllegalArgumentException("dist.json does not contain a file list.")
+        val seen = HashSet<String>(files.length())
+        val missing = ArrayList<String>()
+        for (i in 0 until files.length()) {
+            val entry = files.optJSONObject(i) ?: continue
+            val relative = entry.optString("path")
+            val size = entry.optLong("size", -1L)
+            if (relative.isBlank() || relative.startsWith("/") ||
+                relative.contains('\\\\') || relative.split('/').any { it == "." || it == ".." } ||
+                size < 0L || !seen.add(relative)) {
+                throw IllegalArgumentException("dist.json contains an invalid or duplicate file entry.")
+            }
+            val file = File(root, relative).canonicalFile
+            val base = root.canonicalFile.path + File.separator
+            if (!file.path.startsWith(base)) {
+                throw IllegalArgumentException("dist.json contains an unsafe file path.")
+            }
+            if (!file.isFile || file.length() != size) {
+                if (missing.size < 8) missing += relative
+            }
+        }
+        if (missing.isNotEmpty()) {
+            throw IllegalArgumentException(
+                "The runtime ZIP is incomplete or damaged. Check: " + missing.joinToString()
+            )
+        }
+        val unlistedRequired = requiredFiles.filter { it != "dist.json" && it !in seen }
+        if (unlistedRequired.isNotEmpty()) {
+            throw IllegalArgumentException(
+                "dist.json does not list required files: " + unlistedRequired.joinToString()
+            )
+        }
     }
 
     @Throws(Exception::class)
@@ -118,6 +169,7 @@ object GameRuntimeStore {
             if (missing.isNotEmpty()) {
                 throw IllegalArgumentException("The runtime ZIP is incomplete. Missing: " + missing.joinToString())
             }
+            validateManifest(candidate)
 
             val destination = directory(context)
             val staging = File(context.filesDir, "game-runtime-ready")
