@@ -45,10 +45,10 @@ data class Anm2Document(
         val animation = animations.firstOrNull { it.name == animationName } ?: return null
         val frames = animation.layerFrames[layerId] ?: return null
         if (frames.isEmpty()) return null
-        val totalTicks = frames.sumOf { it.delay.coerceAtLeast(1) }
-        if (totalTicks <= 0) return frames.first()
+        val totalTicks = frames.sumOf { it.delay.coerceAtLeast(1) }.toLong()
+        if (totalTicks <= 0L) return frames.first()
         var tick = (elapsedSeconds.coerceAtLeast(0f) * (fps ?: 30).coerceAtLeast(1)).toLong()
-        tick = if (animation.loop) tick % totalTicks else tick.coerceAtMost((totalTicks - 1).toLong())
+        tick = if (animation.loop) tick % totalTicks else tick.coerceAtMost(totalTicks - 1L)
         for (frame in frames) {
             val duration = frame.delay.coerceAtLeast(1)
             if (tick < duration) return frame
