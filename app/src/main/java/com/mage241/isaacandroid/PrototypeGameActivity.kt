@@ -243,27 +243,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         room = RectF(w * .075f, h * .105f, w * .925f, h * .89f)
         playerX = room.centerX()
         playerY = room.centerY()
-        if (enemies.isEmpty()) spawnWave()
-    }
-
-    private fun spawnWave() {
-        if (nativeHandle == 0L) return
-        val count = min(2 + wave, 7)
-        repeat(count) { i ->
-            val angle = (i.toFloat() / count) * (PI * 2.0)
-            val radius = min(room.width(), room.height()) * .31f
-            val screenX = (room.centerX() + cos(angle).toFloat() * radius)
-                .coerceIn(room.left + 25f * unit, room.right - 25f * unit)
-            val screenY = (room.centerY() + sin(angle).toFloat() * radius)
-                .coerceIn(room.top + 25f * unit, room.bottom - 25f * unit)
-            NativeEngine.nativeSpawnEnemy(
-                nativeHandle,
-                (screenX - room.centerX()) / unit,
-                (screenY - room.centerY()) / unit,
-                (2 + wave / 3).toFloat()
-            )
-        }
-        lastEnemyCount = count
+        // No synthetic enemies: room occupants must come from the decoded room data.
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -318,15 +298,9 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
             offset += 6
         }
 
-        if (enemyCount < lastEnemyCount) {
-            score += (lastEnemyCount - enemyCount) * 10
-        }
-        if (enemyCount == 0 && lastEnemyCount > 0) {
-            wave++
-            spawnWave()
-        } else {
-            lastEnemyCount = enemyCount
-        }
+        // Room-clear progression is disabled until decoded STB spawn entries are
+        // instantiated. Never invent a wave or award kills for a test simulation.
+        lastEnemyCount = enemyCount
     }
 
     private fun drawRoom(c: Canvas) {
@@ -535,9 +509,9 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         if (nativeHandle != 0L) NativeEngine.nativeDestroyWorld(nativeHandle)
         nativeHandle = NativeEngine.nativeCreateWorld()
         enemies.clear(); tears.clear()
-        hp=6; previousHp=6; score=0; wave=1; gameOver=false
+        hp=6; previousHp=6; score=0; gameOver=false
         playerX=room.centerX(); playerY=room.centerY()
         lastEnemyCount=0
-        spawnWave(); invalidate()
+        invalidate()
     }
 }
