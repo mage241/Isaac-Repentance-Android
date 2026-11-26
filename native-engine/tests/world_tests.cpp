@@ -86,6 +86,30 @@ int main() {
         [](const Entity& entity) { return entity.kind == EntityKind::Tear; });
     assert(tearsAfterHit == 0);
 
+
+    // Entering another room removes transient entities but preserves player health.
+    World roomTransition;
+    Entity persistentPlayer;
+    persistentPlayer.kind = EntityKind::Player;
+    persistentPlayer.health = 4.0F;
+    persistentPlayer.radius = 5.0F;
+    const auto persistentPlayerId = roomTransition.spawn(persistentPlayer);
+    Entity roomEnemy;
+    roomEnemy.kind = EntityKind::Enemy;
+    roomEnemy.position = {25.0F, 0.0F};
+    roomTransition.spawn(roomEnemy);
+    roomTransition.setPlayerInput({{1.0F, 0.0F}, {1.0F, 0.0F}});
+    roomTransition.tick(0.05F);
+    const auto* playerBeforeTransition = roomTransition.find(persistentPlayerId);
+    assert(playerBeforeTransition && std::fabs(playerBeforeTransition->health - 4.0F) < 0.001F);
+    roomTransition.clearRoomEntities();
+    assert(roomTransition.entities().size() == 1);
+    const auto* playerAfterTransition = roomTransition.find(persistentPlayerId);
+    assert(playerAfterTransition && std::fabs(playerAfterTransition->health - 4.0F) < 0.001F);
+    assert(std::fabs(playerAfterTransition->position.x) < 0.001F);
+    roomTransition.tick(0.05F);
+    assert(roomTransition.entities().size() == 1);
+
     bool rejectedDelta = false;
     try { combat.tick(1.0F); }
     catch (const std::invalid_argument&) { rejectedDelta = true; }
