@@ -30,26 +30,37 @@ data class GameDataReport(
     }
 }
 
-/** Bounded, read-only SAF scanner. It never copies or modifies the selected game files. */
+/**
+ * Bounded, read-only SAF scanner. A resources root is identified by its actual
+ * game layout (gfx plus rooms/XML), not by its directory name. This supports
+ * selecting either the resources directory itself or a parent game folder.
+ */
 class GameDataInspector(context: Context) {
     private val appContext = context.applicationContext
 
     fun inspect(treeUri: Uri, maxEntries: Int = 30_000, maxDepth: Int = 12): GameDataReport {
-        val root = DocumentFile.fromTreeUri(appContext, treeUri)
+        val selected = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: return GameDataReport(0, false, false, false, false, false, emptyMap(), false)
 
-        data class Pending(val node: DocumentFile, val depth: Int, val underResources: Boolean)
+        data class Pending(val node: DocumentFile, val depth: Int, val relativePath: String)
         val queue = ArrayDeque<Pending>()
-        queue.add(Pending(root, 0, root.name.equals("resources", true)))
+        queue.add(Pending(selected, 0, ""))
         val extensions = mutableMapOf<String, Int>()
         var visited = 0
-        var resourceRoot = false
-        var entities = false
-        var graphics = false
-        var rooms = false
-        var audio = false
+        var resourceRoot: DocumentFile? = null
         var truncated = false
 
+        fun childDirectories(folder: DocumentFile): List<DocumentFile> =
+            runCatching { folder.listFiles().filter { it.isDirectory } }.getOrDefault(emptyList())
+
+        fun isResourceRoot(folder: DocumentFile): Boolean {
+            val names = runCatching { folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet() }
+                .getOrDefault(emptySet())
+            return "gfx" in names && ("rooms" in names || "xml" in names)
+        }
+
+        // First locate the actual game resources directory. Avoid counting files
+        // from unrelated nested folders as if they were part of the game.
         while (queue.isNotEmpty()) {
             if (visited >= maxEntries) {
                 truncated = true
@@ -57,35 +68,64 @@ class GameDataInspector(context: Context) {
             }
             val current = queue.removeFirst()
             visited++
-            val name = current.node.name.orEmpty()
-            val lower = name.lowercase()
-            val inResources = current.underResources || lower == "resources"
-            if (lower == "resources") resourceRoot = true
+            if (!current.node.isDirectory) continue
+            if (isResourceRoot(current.node)) {
+                resourceRoot = current.node
+                break
+            }
+            if (current.depth < maxDepth) {
+                childDirectories(current.node).forEach { child ->
+                    val name = child.name.orEmpty()
+                    val path = if (current.relativePath.isEmpty()) name else "${current.relativePath}/$name"
+                    queue.add(Pending(child, current.depth + 1, path))
+                }
+            } else if (childDirectories(current.node).isNotEmpty()) {
+                truncated = true
+            }
+        }
 
-            if (current.node.isDirectory) {
-                if (inResources) {
+        var entities = false
+        var graphics = false
+        var rooms = false
+        var audio = false
+        if (resourceRoot != null) {
+            graphics = true // Required by the resource-root predicate above.
+            val scan = ArrayDeque<Pending>()
+            scan.add(Pending(resourceRoot!!, 0, ""))
+            while (scan.isNotEmpty()) {
+                if (visited >= maxEntries) {
+                    truncated = true
+                    break
+                }
+                val current = scan.removeFirst()
+                visited++
+                val name = current.node.name.orEmpty()
+                val lower = name.lowercase()
+                if (current.node.isDirectory) {
                     when (lower) {
-                        "gfx" -> graphics = true
                         "rooms" -> rooms = true
                         "sfx", "music" -> audio = true
                     }
-                }
-                if (current.depth < maxDepth) {
-                    current.node.listFiles().forEach { child ->
-                        queue.add(Pending(child, current.depth + 1, inResources))
+                    if (current.depth < maxDepth) {
+                        current.node.listFiles().forEach { child ->
+                            val childName = child.name.orEmpty()
+                            val path = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
+                            scan.add(Pending(child, current.depth + 1, path))
+                        }
+                    } else if (runCatching { current.node.listFiles().isNotEmpty() }.getOrDefault(false)) {
+                        truncated = true
                     }
-                } else if (current.node.listFiles().isNotEmpty()) {
-                    truncated = true
+                } else {
+                    val ext = lower.substringAfterLast('.', "")
+                    if (ext.isNotEmpty()) extensions[ext] = (extensions[ext] ?: 0) + 1
+                    if (lower == "entities2.xml") entities = true
                 }
-            } else {
-                val ext = lower.substringAfterLast('.', "")
-                if (ext.isNotEmpty()) extensions[ext] = (extensions[ext] ?: 0) + 1
-                if (lower == "entities2.xml" && inResources) entities = true
             }
         }
 
         return GameDataReport(
-            visited, resourceRoot, entities, graphics, rooms, audio, extensions.toSortedMap(), truncated
+            visited, resourceRoot != null, entities, graphics, rooms, audio,
+            extensions.toSortedMap(), truncated
         )
     }
 }
