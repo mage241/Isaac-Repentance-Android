@@ -500,6 +500,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val x=event.getX(index); val y=event.getY(index)
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && enterDoorAt(x, y)) return true
                 if(gameOver) { restart(); return true }
                 if(x<width*.5f && movePointer==-1) {
                     movePointer=event.getPointerId(index); moveOriginX=x; moveOriginY=y; updateMove(x,y)
