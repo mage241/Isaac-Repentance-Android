@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "native-no-runtime"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "native-no-runtime"]
   workflow_dispatch:
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
       - name: Upload APK
