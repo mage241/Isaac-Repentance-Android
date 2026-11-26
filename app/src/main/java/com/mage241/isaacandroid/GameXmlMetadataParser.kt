@@ -8,7 +8,9 @@ data class GameXmlRecord(
     val sourceFile: String,
     val tag: String,
     val depth: Int,
-    val attributes: Map<String, String>
+    val attributes: Map<String, String>,
+    val parentTag: String? = null,
+    val parentAttributes: Map<String, String> = emptyMap()
 )
 
 /** Bounded metadata-only parser for game configuration XML; never executes scripts or copies assets. */
@@ -25,7 +27,12 @@ object GameXmlMetadataParser {
         runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
         parser.setInput(bounded.inputStream(), "UTF-8")
         val records = ArrayList<GameXmlRecord>()
+        val ancestors = HashMap<Int, Pair<String, Map<String, String>>>()
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.END_TAG) {
+                ancestors.remove(parser.depth)
+                continue
+            }
             if (parser.eventType != XmlPullParser.START_TAG) continue
             require(records.size < MAX_RECORDS_PER_FILE) {
                 "XML record count exceeds safety limit in $sourceFile"
@@ -43,14 +50,19 @@ object GameXmlMetadataParser {
                 }
                 attributes[name] = value
             }
+            val depth = parser.depth
+            val parent = ancestors[depth - 1]
             records.add(
                 GameXmlRecord(
                     sourceFile = sourceFile,
                     tag = parser.name.orEmpty(),
-                    depth = parser.depth,
-                    attributes = attributes
+                    depth = depth,
+                    attributes = attributes,
+                    parentTag = parent?.first,
+                    parentAttributes = parent?.second.orEmpty()
                 )
             )
+            ancestors[depth] = parser.name.orEmpty() to attributes
         }
         return records
     }
