@@ -45,7 +45,7 @@ class PrototypeGameActivity : Activity() {
                         is RunSaveResult.Failure -> {
                             val stageRooms = catalog.xmlCatalog.roomsForStage(1, catalog.roomSelectionLibrary)
                             val templates = stageRooms.ifEmpty { catalog.roomLibrary }
-                            val generated = SeededFloorLayoutGenerator(templates).generate(0x1A5AACL, 9)
+                            val generated = SeededFloorLayoutGenerator(templates).generate(java.security.SecureRandom().nextLong(), 9)
                             Triple(generated, catalog.entityCatalog, null)
                         }
                     }
@@ -153,6 +153,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
             previousHp = hp
             score = save.coins
         }
+        saveRun()
         invalidate()
     }
 
