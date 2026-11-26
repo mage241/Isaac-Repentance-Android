@@ -43,6 +43,11 @@ Java_com_mage241_isaacandroid_NativeEngine_nativeSetInput(
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_mage241_isaacandroid_NativeEngine_nativeClearRoom(JNIEnv*, jobject, jlong handle) {
+    if (auto* game = gameFrom(handle)) game->world.clearRoomEntities();
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_mage241_isaacandroid_NativeEngine_nativeTick(
     JNIEnv*, jobject, jlong handle, jfloat deltaSeconds) {
     if (auto* game = gameFrom(handle)) {
