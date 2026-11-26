@@ -23,7 +23,7 @@ class GameResourceAccess(context: Context, selectedTree: Uri) {
     }
 
     fun resolve(relativePath: String): DocumentFile {
-        val normalized = relativePath.replace('\\\\', '/')
+        val normalized = relativePath.replace('\\', '/')
         require(normalized.isNotBlank() && !normalized.startsWith('/')) { "Resource path must be relative" }
         val parts = normalized.split('/')
         require(parts.none { it.isBlank() || it == "." || it == ".." }) { "Unsafe resource path" }
