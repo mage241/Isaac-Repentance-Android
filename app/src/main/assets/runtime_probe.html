@@ -93,6 +93,60 @@ row('WebGL 2',gl2,gl2?'WebGL 2 context and a basic GLSL ES 3.00 shader succeeded
 
 const audio=!!(window.AudioContext||window.webkitAudioContext);
 row('WebAudio',audio,audio?'AudioContext API exists':'WebAudio unavailable');
+
+row('Secure context',window.isSecureContext===true,
+  window.isSecureContext?'The page is running in a secure browser context':'Some browser features may be restricted outside a secure context');
+
+async function testBlobWorker(){
+ if(typeof Worker==='undefined'||typeof Blob==='undefined'||!URL.createObjectURL){
+  row('Blob Web Worker',false,'Worker or Blob URL support is unavailable'); return;
+ }
+ let worker=null, timer=null;
+ try{
+  const source='self.onmessage=e=>self.postMessage(e.data+35);';
+  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+  worker=new Worker(url);
+  const answer=await new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>reject(new Error('Worker response timed out')),2500);
+   worker.onmessage=e=>resolve(e.data);
+   worker.onerror=e=>reject(new Error(e.message||'Worker failed'));
+   worker.postMessage(7);
+  });
+  row('Blob Web Worker',answer===42,
+    answer===42?'A Blob-backed Worker started and returned the expected value':'Worker returned '+String(answer));
+ }catch(error){
+  row('Blob Web Worker',false,String(error));
+ }finally{
+  if(timer)clearTimeout(timer);
+  if(worker)worker.terminate();
+  if(typeof url!=='undefined')URL.revokeObjectURL(url);
+ }
+}
+testBlobWorker();
+
+let zipDeflate=false,zipDetail='';
+try{ new DecompressionStream('deflate-raw'); zipDeflate=true; zipDetail='deflate-raw decompression stream is supported'; }
+catch(error){ zipDetail=String(error); }
+row('ZIP deflate decompression',zipDeflate,zipDetail);
+
+async function testIndexedDb(){
+ if(!('indexedDB' in window)){row('IndexedDB',false,'IndexedDB API is unavailable');return;}
+ try{
+  const name='isaac-runtime-probe';
+  const db=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open(name,1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('probe');
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error||new Error('IndexedDB open failed'));
+   request.onblocked=()=>reject(new Error('IndexedDB open was blocked'));
+  });
+  db.close();
+  indexedDB.deleteDatabase(name);
+  row('IndexedDB',true,'A temporary database opened and closed successfully');
+ }catch(error){row('IndexedDB',false,String(error));}
+}
+testIndexedDb();
+
 const shared=typeof SharedArrayBuffer!=='undefined';
 row('SharedArrayBuffer',shared,shared?'SharedArrayBuffer exposed':'Not exposed; this is diagnostic and may not block this port');
 row('User agent',null,navigator.userAgent);
