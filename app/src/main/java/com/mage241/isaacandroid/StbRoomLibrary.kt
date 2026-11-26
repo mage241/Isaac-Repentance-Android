@@ -4,6 +4,7 @@ import java.util.Random
 
 /** Optional metadata constraints used when choosing a room from the user's decoded STB library. */
 data class RoomTemplateQuery(
+    val sourceFile: String? = null,
     val type: Long? = null,
     val variant: Long? = null,
     val subtype: Long? = null,
@@ -28,7 +29,8 @@ class StbRoomLibrary(templates: List<StbRoomTemplate>) {
 
     fun matching(query: RoomTemplateQuery = RoomTemplateQuery()): List<StbRoomTemplate> =
         rooms.filter { room ->
-            (query.type == null || room.type == query.type) &&
+            (query.sourceFile == null || room.sourceFile.equals(query.sourceFile, ignoreCase = true)) &&
+                (query.type == null || room.type == query.type) &&
                 (query.variant == null || room.variant == query.variant) &&
                 (query.subtype == null || room.subtype == query.subtype) &&
                 (query.difficulty == null || room.difficulty == query.difficulty) &&
