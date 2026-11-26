@@ -53,6 +53,8 @@ data class IsaacResourceCatalog(
         append("\nRoom templates / spawn stacks / entity entries: ")
             .append(roomTemplates).append(" / ").append(roomSpawnStacks).append(" / ").append(roomEntityEntries)
         append("\nRoom templates retained for generation: ").append(roomLibrary.size)
+        append("\nTemplates failing shape/door validation: ")
+            .append(roomLibrary.count { !RoomShapeCatalog.validate(it).isValid })
         append("\nPNG textures: ").append(textureFiles)
         append("\nAudio files: ").append(audioFiles)
         append("\nFiles visited: ").append(filesVisited)
