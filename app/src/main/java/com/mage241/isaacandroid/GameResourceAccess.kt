@@ -64,20 +64,41 @@ class GameResourceAccess(context: Context, selectedTree: Uri) {
     private fun locateResourcesRoot(tree: Uri): DocumentFile {
         val selected = DocumentFile.fromTreeUri(appContext, tree)
             ?: throw IllegalArgumentException("Selected game folder is inaccessible")
-        if (selected.isDirectory && selected.name.equals("resources", true)) return selected
+
+        fun hasGameResourceFolders(folder: DocumentFile): Boolean {
+            if (!folder.isDirectory) return false
+            val names = folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet()
+            return "gfx" in names && ("rooms" in names || "xml" in names)
+        }
+
+        // The picker may point directly at resources, or at a parent directory.
+        // Prefer a verified resources root over the first directory merely named
+        // "resources" (some game folders contain unrelated nested resources dirs).
+        if (hasGameResourceFolders(selected)) return selected
+
         data class Node(val file: DocumentFile, val depth: Int)
         val queue = ArrayDeque<Node>()
         queue.add(Node(selected, 0))
         var visited = 0
+        var namedResourcesSeen = false
         while (queue.isNotEmpty() && visited < 30_000) {
             val current = queue.removeFirst()
             visited++
             if (!current.file.isDirectory) continue
-            if (current.file.name.equals("resources", true)) return current.file
+            val namedResources = current.file.name.equals("resources", true)
+            if (namedResources) namedResourcesSeen = true
+            if (hasGameResourceFolders(current.file)) return current.file
             if (current.depth < 12) {
-                current.file.listFiles().forEach { queue.add(Node(it, current.depth + 1)) }
+                current.file.listFiles().forEach { child ->
+                    if (child.isDirectory) queue.add(Node(child, current.depth + 1))
+                }
             }
         }
-        throw IllegalArgumentException("Could not find a resources directory")
+        val detail = if (namedResourcesSeen) {
+            "A resources folder was found, but it does not contain the expected gfx plus rooms/XML folders"
+        } else {
+            "Could not find a Repentance resources folder containing gfx and rooms/XML"
+        }
+        throw IllegalArgumentException(detail)
     }
 }
