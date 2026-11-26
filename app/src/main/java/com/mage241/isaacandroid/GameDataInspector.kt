@@ -20,13 +20,13 @@ data class GameDataReport(
 
     fun summary(): String = buildString {
         append(if (minimumDataPresent) "Resource structure detected" else "Resource structure incomplete")
-        append("\\nEntries checked: ").append(entriesVisited)
-        append("\\nentities2.xml: ").append(if (hasEntitiesXml) "found" else "missing")
-        append("\\ngfx: ").append(if (hasGraphics) "found" else "missing")
-        append("\\nrooms: ").append(if (hasRooms) "found" else "missing")
-        append("\\naudio folders: ").append(if (hasAudio) "found" else "missing")
-        if (truncated) append("\\nScan stopped at the safety limit.")
-        append("\\nThis is a structure check, not proof of full version compatibility.")
+        append("\nEntries checked: ").append(entriesVisited)
+        append("\nentities2.xml: ").append(if (hasEntitiesXml) "found" else "missing")
+        append("\ngfx: ").append(if (hasGraphics) "found" else "missing")
+        append("\nrooms: ").append(if (hasRooms) "found" else "missing")
+        append("\naudio folders: ").append(if (hasAudio) "found" else "missing")
+        if (truncated) append("\nScan stopped at the safety limit.")
+        append("\nThis is a structure check, not proof of full version compatibility.")
     }
 }
 
