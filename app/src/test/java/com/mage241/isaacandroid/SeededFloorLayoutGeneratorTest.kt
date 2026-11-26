@@ -5,19 +5,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SeededFloorLayoutGeneratorTest {
-    private fun template(name: String, weight: Float = 1f) = StbRoomTemplate(
-        type = 1, variant = 0, subtype = 0, difficulty = 0, name = name,
+    private fun template(
+        name: String,
+        weight: Float = 1f,
+        variant: Long = 0L,
+        type: Long = 1L,
+        spawns: List<StbSpawnStack> = emptyList()
+    ) = StbRoomTemplate(
+        type = type, variant = variant, subtype = 0, difficulty = 0, name = name,
         weight = weight, width = 13, height = 7, shape = 1,
         doors = listOf(
             StbDoor(6, -1, true), StbDoor(13, 3, true),
             StbDoor(6, 7, true), StbDoor(-1, 3, true)
         ),
-        spawns = emptyList(),
-        sourceFile = "gfx/rooms/basement.stb"
+        spawns = spawns,
+        sourceFile = "rooms/00.special rooms.stb"
     )
 
+    private fun startRoom(spawns: List<StbSpawnStack> = emptyList()) =
+        template("Start Room", variant = 2L, spawns = spawns)
+
     @Test fun sameSeedProducesSameLayout() {
-        val generator = SeededFloorLayoutGenerator(listOf(template("A"), template("B", 2f)))
+        val generator = SeededFloorLayoutGenerator(
+            listOf(startRoom(), template("A"), template("B", 2f))
+        )
         val first = generator.generate(123456L, 8)
         val second = generator.generate(123456L, 8)
 
@@ -26,8 +37,20 @@ class SeededFloorLayoutGeneratorTest {
         assertEquals(first.connections, second.connections)
     }
 
+    @Test fun firstRoomMustBeTheCanonicalEmptyStartRoom() {
+        val layout = SeededFloorLayoutGenerator(
+            listOf(template("ordinary"), startRoom(), template("shop", type = 2L))
+        ).generate(7L, 3)
+
+        assertEquals("Start Room", layout.rooms.first().template.name)
+        assertEquals(1L, layout.rooms.first().template.type)
+        assertEquals(2L, layout.rooms.first().template.variant)
+        assertTrue(layout.rooms.first().template.spawns.none { it.entities.isNotEmpty() })
+        assertTrue(layout.rooms.drop(1).all { it.template.type == 1L && it.template.variant != 2L })
+    }
+
     @Test fun layoutIsConnectedAndEveryConnectionHasMatchingDoors() {
-        val layout = SeededFloorLayoutGenerator(listOf(template("all-doors"))).generate(99L, 10)
+        val layout = SeededFloorLayoutGenerator(listOf(startRoom(), template("all-doors"))).generate(99L, 10)
         assertEquals(10, layout.rooms.size)
         assertEquals(layout.rooms.size - 1, layout.connections.size)
 
@@ -43,9 +66,28 @@ class SeededFloorLayoutGeneratorTest {
         }
     }
 
-    @Test fun rejectsLibraryWithoutCompatibleOriginalTemplates() {
+    @Test fun rejectsLibraryWithoutAnActualStartRoom() {
+        val error = runCatching {
+            SeededFloorLayoutGenerator(listOf(template("ordinary"))).generate(1L)
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test fun rejectsStartRoomContainingEntitySpawns() {
+        val occupiedStart = startRoom(
+            listOf(StbSpawnStack(6, 3, listOf(StbEntityEntry(10, 0, 0, 1f))))
+        )
+        val error = runCatching {
+            SeededFloorLayoutGenerator(listOf(occupiedStart, template("ordinary"))).generate(1L)
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test fun rejectsLibraryWithoutCompatibleOrdinaryTemplates() {
         val invalid = template("bad").copy(width = 12)
-        val error = runCatching { SeededFloorLayoutGenerator(listOf(invalid)).generate(1L) }.exceptionOrNull()
+        val error = runCatching {
+            SeededFloorLayoutGenerator(listOf(startRoom(), invalid)).generate(1L)
+        }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException)
     }
 }
