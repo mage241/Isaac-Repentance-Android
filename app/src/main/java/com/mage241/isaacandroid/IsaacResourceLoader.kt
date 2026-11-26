@@ -19,6 +19,10 @@ data class IsaacResourceCatalog(
     val animationFiles: Int,
     val animationClips: Int,
     val roomFiles: Int,
+    val roomFilesParsed: Int,
+    val roomTemplates: Int,
+    val roomSpawnStacks: Int,
+    val roomEntityEntries: Int,
     val textureFiles: Int,
     val audioFiles: Int,
     val filesVisited: Int,
@@ -33,7 +37,9 @@ data class IsaacResourceCatalog(
         append("\nDetailed ANM2 documents: ").append(anm2Documents.size)
         append("\nAnimation layers / sprite sheets: ").append(anm2Documents.sumOf { it.layers.size })
             .append(" / ").append(anm2Documents.sumOf { it.spriteSheets.size })
-        append("\nSTB room files: ").append(roomFiles)
+        append("\nSTB room files parsed: ").append(roomFilesParsed).append(" / ").append(roomFiles)
+        append("\nRoom templates / spawn stacks / entity entries: ")
+            .append(roomTemplates).append(" / ").append(roomSpawnStacks).append(" / ").append(roomEntityEntries)
         append("\nPNG textures: ").append(textureFiles)
         append("\nAudio files: ").append(audioFiles)
         append("\nFiles visited: ").append(filesVisited)
@@ -62,6 +68,10 @@ class IsaacResourceLoader(context: Context) {
         var anm2Files = 0
         var animationClips = 0
         var roomFiles = 0
+        var roomFilesParsed = 0
+        var roomTemplates = 0
+        var roomSpawnStacks = 0
+        var roomEntityEntries = 0
         var textureFiles = 0
         var audioFiles = 0
         var truncated = false
@@ -121,7 +131,22 @@ class IsaacResourceLoader(context: Context) {
                         }.onFailure { warnings.add("ANM2 parse warning: ${it.message ?: "invalid XML"}") }
                     }
                 }
-                "stb" -> roomFiles++
+                "stb" -> {
+                    roomFiles++
+                    runCatching {
+                        val input = appContext.contentResolver.openInputStream(current.file.uri)
+                            ?: throw IllegalStateException("Cannot open " + current.file.name)
+                        input.use { stream ->
+                            val decoded = StbRoomParser.parse(stream)
+                            roomFilesParsed++
+                            roomTemplates += decoded.rooms.size
+                            roomSpawnStacks += decoded.spawnStackCount
+                            roomEntityEntries += decoded.entityEntryCount
+                        }
+                    }.onFailure {
+                        warnings.add("STB parse warning (" + current.file.name + "): " + (it.message ?: "invalid room file"))
+                    }
+                }
                 "png" -> textureFiles++
                 "ogg", "wav", "mp3" -> audioFiles++
             }
@@ -130,7 +155,8 @@ class IsaacResourceLoader(context: Context) {
         if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
         if (anm2Files > 32) warnings.add("Detailed animation metadata was limited to 32 general ANM2 files plus core player animations")
         return IsaacResourceCatalog(
-            entities, anm2Files, animationClips, roomFiles, textureFiles,
+            entities, anm2Files, animationClips, roomFiles, roomFilesParsed,
+            roomTemplates, roomSpawnStacks, roomEntityEntries, textureFiles,
             audioFiles, visited, anm2Documents, truncated, warnings.distinct()
         )
     }
