@@ -35,6 +35,7 @@ data class IsaacResourceCatalog(
     val roomSelectionLibrary: StbRoomLibrary get() = StbRoomLibrary(roomLibrary)
     val entityCatalog: IsaacEntityCatalog get() = IsaacEntityCatalog(entities)
     val xmlCatalog: GameXmlCatalog get() = GameXmlCatalog(xmlRecords)
+    val roomAudit: RoomLibraryAudit get() = RoomLibraryAudit.inspect(roomLibrary, entityCatalog)
 
     fun summary(): String = buildString {
         append("Native resource metadata loaded")
