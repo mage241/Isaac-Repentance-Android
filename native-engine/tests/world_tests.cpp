@@ -2,26 +2,72 @@
 #include <cassert>
 #include <cmath>
 #include <stdexcept>
+
 int main() {
     using namespace isaac;
     World world;
-    Entity player; player.kind=EntityKind::Player; player.position={0.0F,0.0F}; player.radius=5.0F;
-    const auto playerId=world.spawn(player);
-    world.setPlayerInput({{1.0F,0.0F},{}});
+    Entity player;
+    player.kind = EntityKind::Player;
+    player.position = {0.0F, 0.0F};
+    player.radius = 5.0F;
+    const auto playerId = world.spawn(player);
+
+    world.setPlayerInput({{1.0F, 0.0F}, {}});
     world.tick(0.1F);
-    const Entity* moved=world.find(playerId);
-    assert(moved && std::fabs(moved->position.x-12.0F)<0.001F);
-    assert(world.tickCount()==1);
-    world.setPlayerInput({{100.0F,0.0F},{}});
-    world.tick(0.1F); moved=world.find(playerId);
-    assert(moved && moved->position.x<=155.0F);
-    assert(world.remove(playerId)); assert(!world.find(playerId)); assert(!world.remove(playerId));
-    bool rejectedDelta=false;
-    try { world.tick(1.0F); } catch(const std::invalid_argument&) { rejectedDelta=true; }
+    const Entity* moved = world.find(playerId);
+    assert(moved && std::fabs(moved->position.x - 12.0F) < 0.001F);
+    assert(world.tickCount() == 1);
+
+    // Diagonal movement is normalized and cannot exceed cardinal speed.
+    const float beforeDiagonal = moved->position.x;
+    world.setPlayerInput({{1.0F, 1.0F}, {}});
+    world.tick(0.1F);
+    moved = world.find(playerId);
+    assert(moved);
+    const float dx = moved->position.x - beforeDiagonal;
+    const float dy = moved->position.y;
+    assert(std::fabs(std::sqrt(dx * dx + dy * dy) - 12.0F) < 0.01F);
+
+    // Room collision clamps the player inside the room.
+    world.setPlayerInput({{100.0F, 0.0F}, {}});
+    world.tick(0.25F);
+    moved = world.find(playerId);
+    assert(moved && moved->position.x <= 155.0F);
+
+    assert(world.remove(playerId));
+    assert(!world.find(playerId));
+    assert(!world.remove(playerId));
+
+    // A tear is created along the shooting axis and damages an enemy.
+    World combat;
+    Entity shooter;
+    shooter.kind = EntityKind::Player;
+    shooter.radius = 5.0F;
+    const auto shooterId = combat.spawn(shooter);
+    Entity enemy;
+    enemy.kind = EntityKind::Enemy;
+    enemy.position = {20.0F, 0.0F};
+    enemy.radius = 5.0F;
+    enemy.health = 2.0F;
+    const auto enemyId = combat.spawn(enemy);
+    combat.setPlayerInput({{}, {1.0F, 0.0F}});
+    combat.tick(0.05F);
+    const Entity* damaged = combat.find(enemyId);
+    assert(damaged && std::fabs(damaged->health - 1.0F) < 0.001F);
+    assert(combat.find(shooterId));
+    const auto tearsAfterHit = std::count_if(
+        combat.entities().begin(), combat.entities().end(),
+        [](const Entity& entity) { return entity.kind == EntityKind::Tear; });
+    assert(tearsAfterHit == 0);
+
+    bool rejectedDelta = false;
+    try { combat.tick(1.0F); }
+    catch (const std::invalid_argument&) { rejectedDelta = true; }
     assert(rejectedDelta);
-    bool rejectedBounds=false;
-    try { World invalid({10.0F,0.0F,-10.0F,90.0F}); }
-    catch(const std::invalid_argument&) { rejectedBounds=true; }
+
+    bool rejectedBounds = false;
+    try { World invalid({10.0F, 0.0F, -10.0F, 90.0F}); }
+    catch (const std::invalid_argument&) { rejectedBounds = true; }
     assert(rejectedBounds);
     return 0;
 }
