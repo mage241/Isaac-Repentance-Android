@@ -24,6 +24,15 @@ internal class StageBackdropAssets private constructor(
 ) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
 
+    /** Select the supplied special floor artwork for a Repentance room shape. */
+    fun drawRoomFloor(canvas: Canvas, destination: RectF, roomShape: Int): Boolean {
+        return when (roomShape) {
+            2, 3, 4, 5, 6, 7 -> drawNarrowFloor(canvas, destination)
+            8, 9, 10, 11, 12 -> drawLRoomFloor(canvas, destination)
+            else -> false // 1x1 floor variants are cropped from the main backdrop atlas.
+        }
+    }
+
     /** Draw the game's supplied narrow-room floor artwork into its room-space destination. */
     fun drawNarrowFloor(canvas: Canvas, destination: RectF): Boolean {
         val bitmap = narrowFloor ?: return false
