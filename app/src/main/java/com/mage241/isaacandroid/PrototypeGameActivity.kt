@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.widget.Toast
 import kotlin.math.*
 
 /**
@@ -17,6 +18,8 @@ import kotlin.math.*
  * Original placeholder artwork; no proprietary game assets are bundled.
  */
 class PrototypeGameActivity : Activity() {
+    private var roomView: PrototypeRoomView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.requestFeature(Window.FEATURE_NO_TITLE)
@@ -26,7 +29,29 @@ class PrototypeGameActivity : Activity() {
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        setContentView(PrototypeRoomView(this))
+        val view = PrototypeRoomView(this)
+        roomView = view
+        setContentView(view)
+        val gameTree = GameInstallManager(this).getGameFolder()
+        if (gameTree != null) {
+            Thread {
+                val result = runCatching { Anm2CanvasRenderer.load(this, gameTree) }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        result.getOrNull()?.close()
+                    } else {
+                        result.onSuccess { view.setSpriteRenderer(it) }
+                            .onFailure { Toast.makeText(this, "Player sprites unavailable: ${it.message}", Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }.start()
+        }
+    }
+
+    override fun onDestroy() {
+        roomView?.releaseRenderer()
+        roomView = null
+        super.onDestroy()
     }
 }
 
@@ -62,6 +87,18 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var room = RectF()
     private var gameOver = false
     private var wave = 1
+    private var spriteRenderer: Anm2CanvasRenderer? = null
+
+    fun setSpriteRenderer(renderer: Anm2CanvasRenderer) {
+        spriteRenderer?.close()
+        spriteRenderer = renderer
+        invalidate()
+    }
+
+    fun releaseRenderer() {
+        spriteRenderer?.close()
+        spriteRenderer = null
+    }
 
     private val unit get() = min(roomW, roomH) / 240f
     private fun color(value: Long) = value.toInt()
@@ -77,6 +114,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     override fun onDetachedFromWindow() {
+        releaseRenderer()
         if (nativeHandle != 0L) {
             NativeEngine.nativeDestroyWorld(nativeHandle)
             nativeHandle = 0L
@@ -243,18 +281,33 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val y = playerY + bob
         // Ground shadow.
         oval(c, x-13*u, y+10*u, x+13*u, y+16*u, 0x550D0B0D)
-        // Tiny body and rounded oversized head silhouette.
+        val moving = abs(moveX) + abs(moveY) > .05f
+        val animation = if (moving) {
+            if (abs(moveX) > abs(moveY)) {
+                if (moveX < 0f) "WalkLeft" else "WalkRight"
+            } else {
+                if (moveY < 0f) "WalkUp" else "WalkDown"
+            }
+        } else {
+            if (abs(aimX) > abs(aimY)) {
+                if (aimX < 0f) "HeadLeft" else "HeadRight"
+            } else {
+                if (aimY < 0f) "HeadUp" else "HeadDown"
+            }
+        }
+        val spriteAlpha = if (invulnerable > 0f && (invulnerable * 14).toInt() % 2 == 0) 110 else 255
+        if (spriteRenderer?.draw(c, animation, elapsed, x, y, u, spriteAlpha) == true) return
+
+        // Fallback silhouette is used only until the selected game data's ANM2 sheets load.
         oval(c, x-8*u, y+3*u, x+8*u, y+15*u, 0xFF9B625B)
         oval(c, x-12*u, y-13*u, x+12*u, y+11*u, 0xFF4A3030)
         oval(c, x-10.5f*u, y-14*u, x+10.5f*u, y+8*u, if (invulnerable > 0f && (invulnerable*14).toInt()%2==0) 0xFFFFF0D9 else 0xFFE8BFA0)
-        // Face: eyes, brows and small mouth.
         oval(c, x-5.5f*u, y-4*u, x-2.5f*u, y+1*u, 0xFF33232A)
         oval(c, x+2.5f*u, y-4*u, x+5.5f*u, y+1*u, 0xFF33232A)
         oval(c, x-5*u, y-5*u, x-3*u, y-2*u, 0xFFFFFFFF)
         oval(c, x+3*u, y-5*u, x+5*u, y-2*u, 0xFFFFFFFF)
         stroke(c, 0xFF8D514D, 1.2f*u)
         c.drawArc(x-2.5f*u, y+1*u, x+2.5f*u, y+5*u, 10f, 160f, false, p)
-        // Tiny feet.
         oval(c, x-8*u, y+12*u, x-2*u, y+16*u, 0xFF5B3B3A)
         oval(c, x+2*u, y+12*u, x+8*u, y+16*u, 0xFF5B3B3A)
     }
