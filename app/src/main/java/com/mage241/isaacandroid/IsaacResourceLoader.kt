@@ -118,12 +118,12 @@ class IsaacResourceLoader(context: Context) {
             visited++
             if (current.file.isDirectory) {
                 if (current.depth < maxDepth) {
-                    current.file.listFiles().forEach { child ->
+                    listChildren(current.file).forEach { child ->
                         val childName = child.name.orEmpty()
                         val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
                         queue.add(Node(child, current.depth + 1, childPath))
                     }
-                } else if (current.file.listFiles().isNotEmpty()) {
+                } else if (listChildren(current.file).isNotEmpty()) {
                     truncated = true
                 }
                 continue
@@ -209,13 +209,16 @@ class IsaacResourceLoader(context: Context) {
         )
     }
 
+    private fun listChildren(folder: DocumentFile): List<DocumentFile> =
+        runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+
     private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int): DocumentFile? {
         // Repentance and Repentance+ installations can be selected at different
         // directory levels. Never accept an unrelated folder merely because it
         // happens to be named "resources": require the shared game-data layout.
         fun isGameResources(folder: DocumentFile): Boolean {
             if (!folder.isDirectory) return false
-            val names = folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet()
+            val names = listChildren(folder).mapNotNull { it.name?.lowercase() }.toSet()
             return "gfx" in names && ("rooms" in names || "xml" in names)
         }
 
@@ -229,7 +232,7 @@ class IsaacResourceLoader(context: Context) {
             if (!current.file.isDirectory) continue
             if (isGameResources(current.file)) return current.file
             if (current.depth < maxDepth) {
-                current.file.listFiles().forEach { child ->
+                listChildren(current.file).forEach { child ->
                     val childName = child.name.orEmpty()
                     val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
                     queue.add(Node(child, current.depth + 1, childPath))
