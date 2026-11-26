@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(isaac_engine STATIC src/world.cpp)
 target_include_directories(isaac_engine PUBLIC include)
+set_target_properties(isaac_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(isaac_engine PRIVATE
     $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
