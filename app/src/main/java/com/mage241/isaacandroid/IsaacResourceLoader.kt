@@ -46,7 +46,7 @@ data class IsaacResourceCatalog(
 /** Read-only parser for selected game resources. It does not extract or upload game assets. */
 class IsaacResourceLoader(context: Context) {
     private val appContext = context.applicationContext
-    private data class Node(val file: DocumentFile, val depth: Int)
+    private data class Node(val file: DocumentFile, val depth: Int, val relativePath: String)
 
     fun load(treeUri: Uri, maxFiles: Int = 30_000, maxDepth: Int = 12): IsaacResourceCatalog {
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
@@ -54,7 +54,7 @@ class IsaacResourceLoader(context: Context) {
         val resources = findResourcesDirectory(selected, maxFiles, maxDepth)
             ?: throw IllegalArgumentException("Could not find a resources folder")
         val queue = ArrayDeque<Node>()
-        queue.add(Node(resources, 0))
+        queue.add(Node(resources, 0, ""))
         val entities = mutableListOf<IsaacEntityDefinition>()
         val warnings = mutableListOf<String>()
         val anm2Documents = mutableListOf<Anm2Document>()
@@ -75,7 +75,7 @@ class IsaacResourceLoader(context: Context) {
             visited++
             if (current.file.isDirectory) {
                 if (current.depth < maxDepth) {
-                    current.file.listFiles().forEach { queue.add(Node(it, current.depth + 1)) }
+                    current.file.listFiles().forEach { child ->\n                        val childName = child.name.orEmpty()\n                        val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"\n                        queue.add(Node(child, current.depth + 1, childPath))\n                    }
                 } else if (current.file.listFiles().isNotEmpty()) {
                     truncated = true
                 }
@@ -102,12 +102,12 @@ class IsaacResourceLoader(context: Context) {
                 }
                 "anm2" -> {
                     anm2Files++
-                    if (anm2Documents.size < 32) {
+                    val normalizedPath = current.relativePath.replace('\\\\', '/').lowercase()\n                    val isCorePlayerAnimation = normalizedPath == "gfx/001.000_player.anm2" ||\n                        normalizedPath == "gfx/001.001_player2.anm2"\n                    if (anm2Documents.size < 32 || isCorePlayerAnimation) {
                         runCatching {
                             val input = appContext.contentResolver.openInputStream(current.file.uri)
                                 ?: throw IllegalStateException("Cannot open ${current.file.name}")
                             input.use { stream ->
-                                val document = Anm2MetadataParser.parse(stream, current.file.name.orEmpty())
+                                val document = Anm2MetadataParser.parse(stream, current.relativePath)
                                 animationClips += document.animations.size
                                 anm2Documents.add(document)
                             }
@@ -121,7 +121,7 @@ class IsaacResourceLoader(context: Context) {
         }
 
         if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
-        if (anm2Files > 32) warnings.add("Detailed animation metadata was limited to the first 32 ANM2 files")
+        if (anm2Files > 32) warnings.add("Detailed animation metadata was limited to 32 general ANM2 files plus core player animations")
         return IsaacResourceCatalog(
             entities, anm2Files, animationClips, roomFiles, textureFiles,
             audioFiles, visited, anm2Documents, truncated, warnings.distinct()
@@ -131,7 +131,7 @@ class IsaacResourceLoader(context: Context) {
     private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int): DocumentFile? {
         if (root.isDirectory && root.name.equals("resources", true)) return root
         val queue = ArrayDeque<Node>()
-        queue.add(Node(root, 0))
+        queue.add(Node(root, 0, ""))
         var visited = 0
         while (queue.isNotEmpty() && visited < maxFiles) {
             val current = queue.removeFirst()
@@ -139,7 +139,7 @@ class IsaacResourceLoader(context: Context) {
             if (!current.file.isDirectory) continue
             if (current.file.name.equals("resources", true)) return current.file
             if (current.depth < maxDepth) {
-                current.file.listFiles().forEach { queue.add(Node(it, current.depth + 1)) }
+                current.file.listFiles().forEach { child ->\n                    val childName = child.name.orEmpty()\n                    val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"\n                    queue.add(Node(child, current.depth + 1, childPath))\n                }
             }
         }
         return null
