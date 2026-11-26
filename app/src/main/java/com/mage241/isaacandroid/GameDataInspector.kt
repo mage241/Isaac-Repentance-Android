@@ -90,7 +90,7 @@ class GameDataInspector(context: Context) {
         var xmlDirectory = false
         var audio = false
         val extensionCounts = mutableMapOf<String, Int>()
-        if (resourceRoot != null && !truncated) {
+        if (resourceRoot != null) {
             val rootChildren = children(resourceRoot!!)
             graphics = rootChildren.any { it.isDirectory && it.name.equals("gfx", true) }
             val scan = ArrayDeque<Pending>()
