@@ -13,10 +13,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import kotlin.math.*
 
-/**
- * Native Android room prototype.
- * Original placeholder artwork; no proprietary game assets are bundled.
- */
+/** Native Android gameplay prototype. Game artwork must come from the selected original resources. */
 class PrototypeGameActivity : Activity() {
     private var roomView: PrototypeRoomView? = null
 
@@ -44,9 +41,20 @@ class PrototypeGameActivity : Activity() {
                         playerResult.getOrNull()?.close()
                         enemyResult.getOrNull()?.close()
                     } else {
-                        view.setSpriteRenderers(playerResult.getOrNull(), enemyResult.getOrNull())
-                        if (playerResult.isFailure && enemyResult.isFailure) {
-                            Toast.makeText(this, "Original sprites unavailable: ${playerResult.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        view.setSpriteRenderers(
+                            playerResult.getOrNull(),
+                            enemyResult.getOrNull(),
+                            listOfNotNull(
+                                playerResult.exceptionOrNull()?.let { "Isaac: ${it.message}" },
+                                enemyResult.exceptionOrNull()?.let { "Gaper: ${it.message}" }
+                            ).joinToString("\n")
+                        )
+                        if (playerResult.isFailure || enemyResult.isFailure) {
+                            Toast.makeText(
+                                this,
+                                "Some original Repentance sprites could not be loaded. Placeholder characters are disabled.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
@@ -95,11 +103,13 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var wave = 1
     private var spriteRenderer: Anm2CanvasRenderer? = null
     private var enemySpriteRenderer: Anm2CanvasRenderer? = null
+    private var spriteLoadError: String = "Select the original Repentance+ resources folder to load game sprites."
 
-    fun setSpriteRenderers(player: Anm2CanvasRenderer?, enemy: Anm2CanvasRenderer?) {
+    fun setSpriteRenderers(player: Anm2CanvasRenderer?, enemy: Anm2CanvasRenderer?, error: String = "") {
         releaseRenderer()
         spriteRenderer = player
         enemySpriteRenderer = enemy
+        spriteLoadError = error
         invalidate()
     }
 
@@ -225,63 +235,22 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun drawRoom(c: Canvas) {
+        // Do not synthesize a fake Isaac room from colored rectangles. Until the
+        // stage backdrop/tilemap renderer is connected, keep the playfield neutral
+        // rather than presenting invented artwork as original game content.
         c.drawColor(color(0xFF100E13))
-        val u = unit
-        // Dark outer frame and worn stone wall.
-        rect(c, room.left - 9*u, room.top - 9*u, room.right + 9*u, room.bottom + 9*u, 0xFF17141A)
-        rect(c, room.left - 7*u, room.top - 7*u, room.right + 7*u, room.bottom + 7*u, 0xFF514344)
-        rect(c, room.left - 3*u, room.top - 3*u, room.right + 3*u, room.bottom + 3*u, 0xFF30272B)
-        rect(c, room.left, room.top, room.right, room.bottom, 0xFF75615A)
-
-        // Uneven stone floor tiles, grout and alternating warm/cool patches.
-        val tile = 30f * u
-        var row = 0
-        var y = room.top
-        while (y < room.bottom) {
-            var col = 0
-            var x = room.left
-            while (x < room.right) {
-                val shade = if ((row + col) % 2 == 0) 0xFF88766B else 0xFF806E65
-                rect(c, x + .7f*u, y + .7f*u, min(x + tile - .7f*u, room.right), min(y + tile - .7f*u, room.bottom), shade)
-                // Small deterministic scuffs and damp marks add texture without bitmaps.
-                val seed = (row * 37 + col * 19) % 11
-                if (seed == 2 || seed == 7) {
-                    oval(c, x + tile*.25f, y + tile*.30f, x + tile*.55f, y + tile*.43f, 0x24704C49)
-                }
-                if (seed == 5) {
-                    stroke(c, 0x36504443, .8f*u)
-                    c.drawLine(x + tile*.25f, y + tile*.55f, x + tile*.42f, y + tile*.72f, p)
-                    c.drawLine(x + tile*.42f, y + tile*.72f, x + tile*.62f, y + tile*.66f, p)
-                }
-                x += tile
-                col++
-            }
-            y += tile
-            row++
+        if (spriteLoadError.isNotBlank()) {
+            p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            p.textSize = 13f * unit
+            p.color = color(0xFFFFD6A0)
+            p.textAlign = Paint.Align.CENTER
+            c.drawText("ORIGINAL GAME SPRITES NOT FULLY LOADED", roomW / 2f, roomH * .16f, p)
+            p.textSize = 9f * unit
+            p.color = color(0xFFE0D7D0)
+            val message = spriteLoadError.lineSequence().firstOrNull().orEmpty().take(72)
+            c.drawText(message, roomW / 2f, roomH * .20f, p)
+            p.textAlign = Paint.Align.LEFT
         }
-        // Room inner bevel.
-        stroke(c, 0xFFB39A85, 2f*u)
-        c.drawRect(room.left + 2*u, room.top + 2*u, room.right - 2*u, room.bottom - 2*u, p)
-        stroke(c, 0xFF51413F, 2f*u)
-        c.drawRect(room.left + 5*u, room.top + 5*u, room.right - 5*u, room.bottom - 5*u, p)
-
-        // Four doorways with recessed dark openings and stone lintels.
-        val dw = 34f*u
-        val dh = 13f*u
-        val cx = room.centerX()
-        val cy = room.centerY()
-        rect(c, cx-dw/2, room.top-7*u, cx+dw/2, room.top+5*u, 0xFF151116)
-        rect(c, cx-dw/2-2*u, room.top-8*u, cx+dw/2+2*u, room.top-5*u, 0xFFB0957D)
-        rect(c, cx-dw/2, room.bottom-5*u, cx+dw/2, room.bottom+7*u, 0xFF151116)
-        rect(c, cx-dw/2-2*u, room.bottom+5*u, cx+dw/2+2*u, room.bottom+8*u, 0xFFB0957D)
-        rect(c, room.left-7*u, cy-dw/2, room.left+5*u, cy+dw/2, 0xFF151116)
-        rect(c, room.left-8*u, cy-dw/2-2*u, room.left-5*u, cy+dw/2+2*u, 0xFFB0957D)
-        rect(c, room.right-5*u, cy-dw/2, room.right+7*u, cy+dw/2, 0xFF151116)
-        rect(c, room.right+5*u, cy-dw/2-2*u, room.right+8*u, cy+dw/2+2*u, 0xFFB0957D)
-
-        // Corner grime and subtle vignette strips.
-        rect(c, room.left, room.top, room.left+10*u, room.top+4*u, 0x24704B43)
-        rect(c, room.right-12*u, room.bottom-5*u, room.right, room.bottom, 0x24704B43)
     }
 
     private fun drawIsaac(c: Canvas) {
@@ -308,18 +277,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val spriteAlpha = if (invulnerable > 0f && (invulnerable * 14).toInt() % 2 == 0) 110 else 255
         if (spriteRenderer?.draw(c, animation, elapsed, x, y, u, spriteAlpha) == true) return
 
-        // Fallback silhouette is used only until the selected game data's ANM2 sheets load.
-        oval(c, x-8*u, y+3*u, x+8*u, y+15*u, 0xFF9B625B)
-        oval(c, x-12*u, y-13*u, x+12*u, y+11*u, 0xFF4A3030)
-        oval(c, x-10.5f*u, y-14*u, x+10.5f*u, y+8*u, if (invulnerable > 0f && (invulnerable*14).toInt()%2==0) 0xFFFFF0D9 else 0xFFE8BFA0)
-        oval(c, x-5.5f*u, y-4*u, x-2.5f*u, y+1*u, 0xFF33232A)
-        oval(c, x+2.5f*u, y-4*u, x+5.5f*u, y+1*u, 0xFF33232A)
-        oval(c, x-5*u, y-5*u, x-3*u, y-2*u, 0xFFFFFFFF)
-        oval(c, x+3*u, y-5*u, x+5*u, y-2*u, 0xFFFFFFFF)
-        stroke(c, 0xFF8D514D, 1.2f*u)
-        c.drawArc(x-2.5f*u, y+1*u, x+2.5f*u, y+5*u, 10f, 160f, false, p)
-        oval(c, x-8*u, y+12*u, x-2*u, y+16*u, 0xFF5B3B3A)
-        oval(c, x+2*u, y+12*u, x+8*u, y+16*u, 0xFF5B3B3A)
+        // No hand-made Isaac substitute: original ANM2 artwork is required.
     }
 
     private fun drawEnemy(c: Canvas, e: Enemy) {
@@ -351,13 +309,7 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
 
     private fun drawActors(c: Canvas) {
         val u=unit
-        tears.forEach { t ->
-            // Teardrop silhouette with highlight.
-            val r=4.5f*u
-            oval(c,t.x-r,t.y-r,t.x+r,t.y+r,0xFF4D9DAE)
-            oval(c,t.x-r*.55f,t.y-r*.55f,t.x+r*.55f,t.y+r*.55f,0xFFB8F0F1)
-            oval(c,t.x-r*.45f,t.y-r*.65f,t.x-r*.1f,t.y-r*.3f,0xFFFFFFFF)
-        }
+        // Projectile artwork is omitted until the original projectile ANM2 is loaded.
         enemies.forEach { drawEnemy(c,it) }
         drawIsaac(c)
     }
