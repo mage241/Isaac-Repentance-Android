@@ -74,7 +74,9 @@ class IsaacResourceLoader(context: Context) {
             "itempools.xml", "pocketitems.xml", "wisps.xml", "costumes2.xml", "curses.xml",
             "bosspools.xml", "minibosses.xml", "ambush.xml", "backdrops.xml", "playerforms.xml",
             "locusts.xml", "items_metadata.xml", "recipes.xml", "sounds.xml", "music.xml",
-            "bombcostumes.xml", "fxlayers.xml", "bossoverlays.xml", "bossportraits.xml"
+            "bombcostumes.xml", "fxlayers.xml", "bossoverlays.xml", "bossportraits.xml",
+            "info_display.xml", "seedmenu.xml", "giantbook.xml", "babies.xml", "cutscenes.xml",
+            "translations.xml", "preload.xml", "bosscolors.xml", "nightmares.xml"
         )
     }
 
