@@ -4,6 +4,18 @@ This branch is the **native Android engine track**. The launcher has no WebView 
 
 The app is an independently implemented engine that will read data selected by the user from their own legally obtained installation. This repository contains original engine code and tooling, not proprietary game executable code or bundled game assets.
 
+## Classic Repentance asset compatibility
+
+The native engine targets Repentance+ gameplay while accepting a user's classic
+Repentance resources directory as the shared base artwork/data pack. Resource
+discovery validates the actual game layout (`gfx` plus `rooms` or `xml`) rather
+than trusting a folder name, so selecting a parent directory or a nested
+unrelated `resources` folder does not silently load the wrong data.
+
+Classic assets do not contain Repentance+ exclusive additions or later gameplay
+changes. Those must be implemented or supplied separately; missing resources
+must be reported rather than represented as supported content.
+
 ## Current implementation
 - Portable C++20 simulation library in `native-engine/`.
 - Android JNI shared library built with the NDK.
