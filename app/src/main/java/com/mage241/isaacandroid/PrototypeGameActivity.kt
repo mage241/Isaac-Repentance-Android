@@ -334,21 +334,8 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val current = floorLayout?.rooms?.firstOrNull { it.id == currentFloorRoomId }
         val activeShape = current?.template?.shape?.let { if (it == 0) 1 else it } ?: roomShapeId
         val floorDrawn = stageBackdropAssets?.drawRoomFloor(c, room, activeShape) == true
-        if (!floorDrawn) {
-            p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            p.textSize = 13f * unit
-            p.color = color(0xFFFFD6A0)
-            p.textAlign = Paint.Align.CENTER
-            c.drawText("ORIGINAL BASEMENT FLOOR ASSET NOT AVAILABLE", roomW / 2f, roomH * .16f, p)
-            val detail = stageBackdropAssets?.runtimeWarnings?.firstOrNull()
-                ?: spriteLoadError.lineSequence().firstOrNull().orEmpty()
-            if (detail.isNotBlank()) {
-                p.textSize = 9f * unit
-                p.color = color(0xFFE0D7D0)
-                c.drawText(detail.take(88), roomW / 2f, roomH * .20f, p)
-            }
-            p.textAlign = Paint.Align.LEFT
-        }
+        // Missing artwork is reported in the launcher/logs, never painted over gameplay.
+        // Keep the room visually quiet until the original floor texture is available.
         drawRoomDoors(c, current)
     }
 
@@ -448,51 +435,20 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     }
 
     private fun drawHud(c: Canvas) {
-        val u=unit
-        p.typeface=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD)
-        p.textSize=14f*u
-        p.color=color(0xFFFFE8D0)
-        val activeRoom = floorLayout?.rooms?.firstOrNull { it.id == currentFloorRoomId }
-        val roomName = activeRoom?.template?.name?.take(22) ?: "TEST ROOM"
-        c.drawText("BASEMENT  I  /  $roomName",room.left,room.top-13*u,p)
-        p.textAlign=Paint.Align.RIGHT
-        val plan = roomSpawnPlans[currentFloorRoomId]
-        val roomCount = floorLayout?.rooms?.size ?: 0
-        val roomLabel = if (roomCount > 0) "ROOM ${currentFloorRoomId + 1}/$roomCount  ·  SPAWNS ${plan?.spawns?.size ?: 0}" else "WAVE $wave"
-        c.drawText(roomLabel,room.right,room.top-13*u,p)
-        if (floorLayout != null) {
+        // Prototype room labels, wave counters and hand-drawn HUD placeholders are
+        // intentionally hidden. The production HUD will be rendered from original
+        // Repentance+ assets once its atlas/layout implementation is in place.
+        if (gameOver) {
+            val u = unit
+            fill(c, 0xCC100D13)
+            c.drawRect(0f, 0f, roomW, roomH, p)
+            p.color = color(0xFFFFD6A0)
             p.textAlign = Paint.Align.CENTER
-            p.textSize = 9f*u
-            p.color = color(0xFFE9D4BE)
-            c.drawText("VISITED ${visitedFloorRooms.size}/${floorLayout!!.rooms.size}  ·  TAP A DOOR TO TRAVEL", room.centerX(), room.bottom + 31f*u, p)
+            p.textSize = 28f * u
+            c.drawText("ROOM FAILED", roomW / 2f, roomH / 2f - 10f * u, p)
+            p.textSize = 14f * u
+            c.drawText("Tap anywhere to try again", roomW / 2f, roomH / 2f + 18f * u, p)
             p.textAlign = Paint.Align.LEFT
-        }
-        p.textAlign=Paint.Align.LEFT
-        // Isaac-like compact heart row.
-        for (i in 0 until 6) {
-            val x=room.left+i*15*u
-            val y=room.bottom+17*u
-            val filled=i<hp
-            val heart=Path().apply {
-                moveTo(x,y+5*u)
-                cubicTo(x-10*u,y-2*u,x-4*u,y-9*u,x,y-3*u)
-                cubicTo(x+5*u,y-9*u,x+10*u,y-2*u,x,y+5*u)
-                close()
-            }
-            fill(c,if(filled) 0xFFC95D66 else 0xFF514044); c.drawPath(heart,p)
-            stroke(c,0xFF33252B,1f*u); c.drawPath(heart,p); p.style=Paint.Style.FILL
-        }
-        p.textSize=12f*u
-        p.color=color(0xFFE9D4BE)
-        p.textAlign=Paint.Align.RIGHT
-        c.drawText("¢ $score",room.right,room.bottom+17*u,p)
-        p.textAlign=Paint.Align.LEFT
-        if(gameOver) {
-            fill(c,0xCC100D13); c.drawRect(0f,0f,roomW,roomH,p)
-            p.color=color(0xFFFFD6A0); p.textAlign=Paint.Align.CENTER
-            p.textSize=28f*u; c.drawText("ROOM FAILED",roomW/2f,roomH/2f-10*u,p)
-            p.textSize=14f*u; c.drawText("Tap anywhere to try again",roomW/2f,roomH/2f+18*u,p)
-            p.textAlign=Paint.Align.LEFT
         }
     }
 
