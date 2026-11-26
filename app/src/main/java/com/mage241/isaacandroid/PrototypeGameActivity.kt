@@ -123,10 +123,13 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
     private var floorLayout: GeneratedFloorLayout? = null
     private var currentFloorRoomId: Int = 0
     private var roomSpawnPlans: Map<Int, RoomSpawnPlan> = emptyMap()
+    private val visitedFloorRooms = linkedSetOf<Int>()
 
     fun setGeneratedFloor(layout: GeneratedFloorLayout, entities: IsaacEntityCatalog) {
         floorLayout = layout
         currentFloorRoomId = layout.rooms.first().id
+        visitedFloorRooms.clear()
+        visitedFloorRooms.add(currentFloorRoomId)
         roomSpawnPlans = layout.rooms.associate { room ->
             room.id to RoomSpawnPlanner(entities).plan(room.template, Random(layout.seed xor room.id.toLong()))
         }
@@ -409,6 +412,13 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val roomCount = floorLayout?.rooms?.size ?: 0
         val roomLabel = if (roomCount > 0) "ROOM ${currentFloorRoomId + 1}/$roomCount  ·  SPAWNS ${plan?.spawns?.size ?: 0}" else "WAVE $wave"
         c.drawText(roomLabel,room.right,room.top-13*u,p)
+        if (floorLayout != null) {
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = 9f*u
+            p.color = color(0xFFE9D4BE)
+            c.drawText("VISITED ${visitedFloorRooms.size}/${floorLayout!!.rooms.size}  ·  TAP A DOOR TO TRAVEL", room.centerX(), room.bottom + 31f*u, p)
+            p.textAlign = Paint.Align.LEFT
+        }
         p.textAlign=Paint.Align.LEFT
         // Isaac-like compact heart row.
         for (i in 0 until 6) {
@@ -461,6 +471,43 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
                 if(id==aimPointer) aimPointer=-1
             }
         }
+        return true
+    }
+
+    private fun enterDoorAt(x: Float, y: Float): Boolean {
+        val layout = floorLayout ?: return false
+        val current = layout.rooms.firstOrNull { it.id == currentFloorRoomId } ?: return false
+        val u = unit
+        val nearby = layout.connections.firstOrNull { edge ->
+            val direction = if (edge.fromRoomId == current.id) edge.direction
+                else if (edge.toRoomId == current.id) edge.direction.opposite() else return@firstOrNull false
+            val targetX = when (direction) {
+                CardinalDirection.LEFT -> room.left
+                CardinalDirection.RIGHT -> room.right
+                else -> room.centerX()
+            }
+            val targetY = when (direction) {
+                CardinalDirection.UP -> room.top
+                CardinalDirection.DOWN -> room.bottom
+                else -> room.centerY()
+            }
+            abs(x - targetX) <= 27f * u && abs(y - targetY) <= 27f * u
+        } ?: return false
+
+        val nextRoomId = if (nearby.fromRoomId == current.id) nearby.toRoomId else nearby.fromRoomId
+        if (nextRoomId !in visitedFloorRooms) visitedFloorRooms.add(nextRoomId)
+        currentFloorRoomId = nextRoomId
+        if (nativeHandle != 0L) NativeEngine.nativeClearRoom(nativeHandle)
+        enemies.clear()
+        tears.clear()
+        lastEnemyCount = 0
+        playerX = room.centerX()
+        playerY = room.centerY()
+        moveX = 0f
+        moveY = 0f
+        movePointer = -1
+        aimPointer = -1
+        invalidate()
         return true
     }
 
