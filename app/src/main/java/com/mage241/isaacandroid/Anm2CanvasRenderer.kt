@@ -93,7 +93,7 @@ internal class Anm2CanvasRenderer private constructor(
                     runCatching { resources.decodeBitmap(path, maxDimension = 4096) }
                         .onSuccess { textures[sheet.id] = it }
                 }
-                require(textures.isNotEmpty()) { "Could not decode any Isaac player sprite sheets" }
+                require(textures.isNotEmpty()) { "Could not decode any referenced sprite sheets" }
                 return Anm2CanvasRenderer(document, textures)
             } catch (error: Throwable) {
                 textures.values.forEach { if (!it.isRecycled) it.recycle() }
