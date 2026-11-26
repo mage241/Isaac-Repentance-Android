@@ -37,6 +37,26 @@ data class Anm2Document(
 ) {
     fun resolveSpriteSheet(id: Int): String? = spriteSheets.firstOrNull { it.id == id }?.path
 
+    fun spriteSheetForLayer(layerId: Int): String? =
+        layers.firstOrNull { it.id == layerId }?.let { resolveSpriteSheet(it.spriteSheetId) }
+
+    /** Select a frame using the ANM2 delay ticks and source animation FPS. */
+    fun frameAt(animationName: String, layerId: Int, elapsedSeconds: Float): Anm2Frame? {
+        val animation = animations.firstOrNull { it.name == animationName } ?: return null
+        val frames = animation.layerFrames[layerId] ?: return null
+        if (frames.isEmpty()) return null
+        val totalTicks = frames.sumOf { it.delay.coerceAtLeast(1) }
+        if (totalTicks <= 0) return frames.first()
+        var tick = (elapsedSeconds.coerceAtLeast(0f) * (fps ?: 30).coerceAtLeast(1)).toLong()
+        tick = if (animation.loop) tick % totalTicks else tick.coerceAtMost((totalTicks - 1).toLong())
+        for (frame in frames) {
+            val duration = frame.delay.coerceAtLeast(1)
+            if (tick < duration) return frame
+            tick -= duration
+        }
+        return frames.last()
+    }
+
     /** Resolve an ANM2-relative spritesheet reference to a path below resources/. */
     fun resolveSpriteSheetResourcePath(sourceRelativePath: String, spriteSheetId: Int): String? {
         val sheet = resolveSpriteSheet(spriteSheetId)?.replace('\\\\', '/') ?: return null
