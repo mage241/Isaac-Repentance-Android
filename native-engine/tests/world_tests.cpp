@@ -1,4 +1,5 @@
 #include "isaac/world.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <stdexcept>
