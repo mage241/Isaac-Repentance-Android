@@ -48,6 +48,16 @@ class GameXmlCatalogTest {
         assertEquals(1, entry.itemId)
         assertEquals(1f, entry.weight!!, 0f)
     }
+    @Test fun mapsStageMetadataToItsRoomFileAndSpecialRoomLibrary() {
+        val rooms = listOf(
+            StbRoomTemplate(1, 0, 0, 1, "basement-room", 1f, 13, 7, 1, emptyList(), emptyList(), "01.basement.stb"),
+            StbRoomTemplate(1, 0, 0, 1, "special-room", 1f, 13, 7, 1, emptyList(), emptyList(), "00.special rooms.stb"),
+            StbRoomTemplate(1, 0, 0, 1, "caves-room", 1f, 13, 7, 1, emptyList(), emptyList(), "04.caves.stb")
+        )
+        val selected = catalog.roomsForStage(1, StbRoomLibrary(rooms))
+        assertEquals(listOf("basement-room", "special-room"), selected.map { it.name })
+        assertEquals(listOf("basement-room"), catalog.roomsForStage(1, StbRoomLibrary(rooms), false).map { it.name })
+    }
     @Test fun reportsDistinctSourceFiles() {
         assertEquals(setOf("items.xml", "players.xml", "stages.xml"), catalog.sourceFiles)
     }
