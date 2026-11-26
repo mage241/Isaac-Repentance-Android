@@ -132,7 +132,7 @@ internal class StageBackdropAssets private constructor(
             val rocksPath = path(gridRoot, entry.attributes["rocks"])
             val doorPath = path(gridRoot, entry.attributes["door"])
             val pitPath = path(gridRoot, entry.attributes["pit"])
-            val propsPath = path(gfxRoot, entry.attributes["props"])
+            val propsPath = path(gridRoot, entry.attributes["props"])
             val props = propsPath?.let { assetPath ->
                 runCatching {
                     val document = access.open(assetPath).use { Anm2MetadataParser.parse(it, assetPath) }
