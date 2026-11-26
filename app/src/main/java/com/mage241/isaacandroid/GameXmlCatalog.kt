@@ -82,6 +82,15 @@ class GameXmlCatalog(records: List<GameXmlRecord>) {
             )
         }
 
+    fun roomsForStage(stageId: Int, roomLibrary: StbRoomLibrary, includeSpecialRooms: Boolean = true): List<StbRoomTemplate> {
+        val stage = stages().firstOrNull { it.id == stageId } ?: return emptyList()
+        val roomFile = stage.roomFile?.substringAfterLast('/')?.substringBeforeLast('.')?.plus(".stb")
+            ?: return emptyList()
+        val stageRooms = roomLibrary.matching(RoomTemplateQuery(sourceFile = roomFile))
+        if (!includeSpecialRooms) return stageRooms
+        return stageRooms + roomLibrary.matching(RoomTemplateQuery(sourceFile = "00.special rooms.stb"))
+    }
+
     fun itemPoolEntries(): List<GameItemPoolEntry> =
         find(GameXmlQuery(sourceFile = "itempools.xml", tag = "Item")).mapNotNull { record ->
             val itemId = record.attributes["Id"]?.toIntOrNull() ?: return@mapNotNull null
