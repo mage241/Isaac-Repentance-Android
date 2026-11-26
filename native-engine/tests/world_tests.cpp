@@ -47,7 +47,7 @@ int main() {
     const auto shooterId = combat.spawn(shooter);
     Entity enemy;
     enemy.kind = EntityKind::Enemy;
-    enemy.position = {20.0F, 0.0F};
+    enemy.position = {16.0F, 0.0F};
     enemy.radius = 5.0F;
     enemy.health = 2.0F;
     const auto enemyId = combat.spawn(enemy);
