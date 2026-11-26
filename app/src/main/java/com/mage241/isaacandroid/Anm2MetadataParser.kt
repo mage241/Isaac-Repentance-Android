@@ -36,6 +36,21 @@ data class Anm2Document(
     val animations: List<Anm2Animation>
 ) {
     fun resolveSpriteSheet(id: Int): String? = spriteSheets.firstOrNull { it.id == id }?.path
+
+    /** Resolve an ANM2-relative spritesheet reference to a path below resources/. */
+    fun resolveSpriteSheetResourcePath(sourceRelativePath: String, spriteSheetId: Int): String? {
+        val sheet = resolveSpriteSheet(spriteSheetId)?.replace('\\\\', '/') ?: return null
+        val source = sourceRelativePath.replace('\\\\', '/')
+        require(!source.startsWith('/') && source.split('/').none { it == ".." || it == "." }) {
+            "Unsafe ANM2 source path"
+        }
+        require(!sheet.startsWith('/') && sheet.split('/').none { it == ".." || it == "." }) {
+            "Unsafe spritesheet path"
+        }
+        if (sheet.startsWith("gfx/")) return sheet
+        val parent = source.substringBeforeLast('/', "")
+        return if (parent.isEmpty()) sheet else "$parent/$sheet"
+    }
 }
 
 /** Bounded parser for the XML-based ANM2 animation metadata format. */
