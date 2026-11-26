@@ -14,7 +14,7 @@ class RunSaveCodecTest {
         coins = 7,
         bombs = 3,
         keys = 4,
-        inventory = listOf(CollectibleIds.D6, 42),
+        inventory = listOf(105, 42),
         rooms = listOf(
             SavedRoom(1, 0, 0, "gfx/rooms/basement.stb", 1, 0, 0, "Start", true, true),
             SavedRoom(2, 1, 0, "gfx/rooms/basement.stb", 1, 1, 0, "Treasure", false, true)
