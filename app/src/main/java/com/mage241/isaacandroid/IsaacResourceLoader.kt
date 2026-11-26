@@ -27,6 +27,7 @@ data class IsaacResourceCatalog(
     val audioFiles: Int,
     val filesVisited: Int,
     val anm2Documents: List<Anm2Document>,
+    val roomLibrary: List<StbRoomTemplate>,
     val truncated: Boolean,
     val warnings: List<String>
 ) {
@@ -40,6 +41,7 @@ data class IsaacResourceCatalog(
         append("\nSTB room files parsed: ").append(roomFilesParsed).append(" / ").append(roomFiles)
         append("\nRoom templates / spawn stacks / entity entries: ")
             .append(roomTemplates).append(" / ").append(roomSpawnStacks).append(" / ").append(roomEntityEntries)
+        append("\nRoom templates retained for generation: ").append(roomLibrary.size)
         append("\nPNG textures: ").append(textureFiles)
         append("\nAudio files: ").append(audioFiles)
         append("\nFiles visited: ").append(filesVisited)
@@ -53,6 +55,7 @@ data class IsaacResourceCatalog(
 class IsaacResourceLoader(context: Context) {
     private val appContext = context.applicationContext
     private data class Node(val file: DocumentFile, val depth: Int, val relativePath: String)
+    private companion object { const val MAX_RETAINED_ROOM_TEMPLATES = 20_000 }
 
     fun load(treeUri: Uri, maxFiles: Int = 30_000, maxDepth: Int = 12): IsaacResourceCatalog {
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
@@ -64,6 +67,7 @@ class IsaacResourceLoader(context: Context) {
         val entities = mutableListOf<IsaacEntityDefinition>()
         val warnings = mutableListOf<String>()
         val anm2Documents = mutableListOf<Anm2Document>()
+        val roomLibrary = mutableListOf<StbRoomTemplate>()
         var visited = 0
         var anm2Files = 0
         var animationClips = 0
@@ -140,6 +144,8 @@ class IsaacResourceLoader(context: Context) {
                             val decoded = StbRoomParser.parse(stream)
                             roomFilesParsed++
                             roomTemplates += decoded.rooms.size
+                            val remainingCapacity = MAX_RETAINED_ROOM_TEMPLATES - roomLibrary.size
+                            if (remainingCapacity > 0) roomLibrary.addAll(decoded.rooms.take(remainingCapacity))
                             roomSpawnStacks += decoded.spawnStackCount
                             roomEntityEntries += decoded.entityEntryCount
                         }
@@ -154,10 +160,11 @@ class IsaacResourceLoader(context: Context) {
 
         if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
         if (anm2Files > 32) warnings.add("Detailed animation metadata was limited to 32 general ANM2 files plus core player animations")
+        if (roomTemplates > roomLibrary.size) warnings.add("Room library retention capped at $MAX_RETAINED_ROOM_TEMPLATES templates to bound memory use")
         return IsaacResourceCatalog(
             entities, anm2Files, animationClips, roomFiles, roomFilesParsed,
             roomTemplates, roomSpawnStacks, roomEntityEntries, textureFiles,
-            audioFiles, visited, anm2Documents, truncated, warnings.distinct()
+            audioFiles, visited, anm2Documents, roomLibrary.toList(), truncated, warnings.distinct()
         )
     }
 
