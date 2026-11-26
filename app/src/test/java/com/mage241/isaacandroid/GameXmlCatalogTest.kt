@@ -56,6 +56,25 @@ class GameXmlCatalogTest {
         assertEquals(listOf("basement-room", "special-room"), selected.map { it.name })
         assertEquals(listOf("basement-room"), catalog.roomsForStage(1, StbRoomLibrary(rooms), false).map { it.name })
     }
+    @Test fun resolvesGreedRoomsAndSpecialRoomsFromGreedRoot() {
+        val greedCatalog = GameXmlCatalog(listOf(
+            GameXmlRecord(
+                "stages.xml", "stage", 2,
+                mapOf("id" to "24", "name" to "The Shop", "path" to "24.The Shop.xml"),
+                "stages", mapOf("root" to "rooms/", "greedroot" to "rooms/greed/")
+            )
+        ))
+        val rooms = listOf(
+            StbRoomTemplate(1, 0, 0, 1, "greed-shop", 1f, 13, 7, 1, emptyList(), emptyList(), "rooms/greed/24.the shop.stb"),
+            StbRoomTemplate(1, 0, 0, 1, "greed-special", 1f, 13, 7, 1, emptyList(), emptyList(), "rooms/greed/00.special rooms.stb"),
+            StbRoomTemplate(1, 0, 0, 1, "normal-shop", 1f, 13, 7, 1, emptyList(), emptyList(), "rooms/24.the shop.stb")
+        )
+        assertEquals(
+            listOf("greed-shop", "greed-special"),
+            greedCatalog.roomsForStage(24, StbRoomLibrary(rooms)).map { it.name }
+        )
+    }
+
     @Test fun reportsDistinctSourceFiles() {
         assertEquals(setOf("items.xml", "players.xml", "stages.xml", "itempools.xml"), catalog.sourceFiles)
     }
