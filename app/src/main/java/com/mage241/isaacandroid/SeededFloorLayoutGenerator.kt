@@ -72,7 +72,8 @@ class SeededFloorLayoutGenerator(templates: List<StbRoomTemplate>) {
                     val (dx, dy) = direction.offset()
                     val x = room.mapX + dx
                     val y = room.mapY + dy
-                    if (x to y in rooms) null else Triple(room, direction, x to y)
+                    if (x to y in rooms || hasOtherAdjacentRoom(x, y, room.id, rooms.values)) null
+                    else Triple(room, direction, x to y)
                 }
             }.shuffled(random)
             var placed = false
@@ -94,6 +95,15 @@ class SeededFloorLayoutGenerator(templates: List<StbRoomTemplate>) {
 
         check(rooms.size >= 2) { "The available STB templates cannot form a connected floor" }
         return GeneratedFloorLayout(seed, rooms.values.toList(), connections.toList())
+    }
+
+    private fun hasOtherAdjacentRoom(
+        x: Int,
+        y: Int,
+        parentId: Int,
+        existing: Collection<PlacedRoom>
+    ): Boolean = existing.any { other ->
+        other.id != parentId && kotlin.math.abs(other.mapX - x) + kotlin.math.abs(other.mapY - y) == 1
     }
 
     private fun chooseTemplate(random: Random, requiredDoor: Set<CardinalDirection>): StbRoomTemplate? {
