@@ -22,6 +22,7 @@ data class IsaacResourceCatalog(
     val textureFiles: Int,
     val audioFiles: Int,
     val filesVisited: Int,
+    val anm2Documents: List<Anm2Document>,
     val truncated: Boolean,
     val warnings: List<String>
 ) {
@@ -29,6 +30,9 @@ data class IsaacResourceCatalog(
         append("Native resource metadata loaded")
         append("\nEntity definitions: ").append(entities.size)
         append("\nANM2 files / clips inspected: ").append(animationFiles).append(" / ").append(animationClips)
+        append("\nDetailed ANM2 documents: ").append(anm2Documents.size)
+        append("\nAnimation layers / sprite sheets: ").append(anm2Documents.sumOf { it.layers.size })
+            .append(" / ").append(anm2Documents.sumOf { it.spriteSheets.size })
         append("\nSTB room files: ").append(roomFiles)
         append("\nPNG textures: ").append(textureFiles)
         append("\nAudio files: ").append(audioFiles)
@@ -53,6 +57,7 @@ class IsaacResourceLoader(context: Context) {
         queue.add(Node(resources, 0))
         val entities = mutableListOf<IsaacEntityDefinition>()
         val warnings = mutableListOf<String>()
+        val anm2Documents = mutableListOf<Anm2Document>()
         var visited = 0
         var anm2Files = 0
         var animationClips = 0
@@ -97,10 +102,14 @@ class IsaacResourceLoader(context: Context) {
                 }
                 "anm2" -> {
                     anm2Files++
-                    if (anm2Files <= 256) {
+                    if (anm2Documents.size < 32) {
                         runCatching {
-                            parseXml(current.file) { parser ->
-                                if (parser.name.equals("Animation", true)) animationClips++
+                            val input = appContext.contentResolver.openInputStream(current.file.uri)
+                                ?: throw IllegalStateException("Cannot open ${current.file.name}")
+                            input.use { stream ->
+                                val document = Anm2MetadataParser.parse(stream, current.file.name.orEmpty())
+                                animationClips += document.animations.size
+                                anm2Documents.add(document)
                             }
                         }.onFailure { warnings.add("ANM2 parse warning: ${it.message ?: "invalid XML"}") }
                     }
@@ -112,10 +121,10 @@ class IsaacResourceLoader(context: Context) {
         }
 
         if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
-        if (anm2Files > 256) warnings.add("Only the first 256 ANM2 files were parsed for clip metadata")
+        if (anm2Files > 32) warnings.add("Detailed animation metadata was limited to the first 32 ANM2 files")
         return IsaacResourceCatalog(
             entities, anm2Files, animationClips, roomFiles, textureFiles,
-            audioFiles, visited, truncated, warnings.distinct()
+            audioFiles, visited, anm2Documents, truncated, warnings.distinct()
         )
     }
 
