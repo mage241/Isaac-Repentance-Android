@@ -8,7 +8,7 @@
 body{margin:0;padding:22px;background:#17151b;color:#eee6f1;font:16px system-ui}
 h1{color:#ffd477;font-size:22px} .item{padding:12px;margin:9px 0;background:#29242f;border-radius:9px}
 .ok{color:#8ee6a1}.bad{color:#ff9c9c}.unknown{color:#ffd477}
-small{color:#bdb4c5}
+small{color:#bdb4c5;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -17,23 +17,84 @@ small{color:#bdb4c5}
 <div id="results"></div>
 <p><small>Send a screenshot of this screen. Include the Android System WebView version from Android Settings if possible.</small></p>
 <script>
+'use strict';
 const out=document.getElementById('results');
+
 function row(name,ok,detail){
- const d=document.createElement('div'); d.className='item';
- const state=ok===true?'PASS':ok===false?'MISSING':'UNKNOWN';
- d.innerHTML='<strong>'+name+'</strong><br><span class="'+(ok===true?'ok':ok===false?'bad':'unknown')+'">'+state+'</span><br><small>'+detail+'</small>';
+ const d=document.createElement('div');
+ d.className='item';
+ const title=document.createElement('strong');
+ title.textContent=name;
+ const state=document.createElement('span');
+ const label=ok===true?'PASS':ok===false?'MISSING':'INFO';
+ state.className=ok===true?'ok':ok===false?'bad':'unknown';
+ state.textContent=label;
+ const description=document.createElement('small');
+ description.textContent=detail;
+ d.append(title,document.createElement('br'),state,document.createElement('br'),description);
  out.appendChild(d);
 }
+
 const wasm=typeof WebAssembly!=='undefined';
-row('WebAssembly',wasm,wasm?'WebAssembly API exists':'WebAssembly unavailable');
-const jspi=wasm && typeof WebAssembly.Suspending==='function' && typeof WebAssembly.promising==='function';
-row('WebAssembly JSPI',jspi,jspi?'Suspending and promising APIs are present':'JSPI APIs are not exposed by this WebView');
+row('WebAssembly API',wasm,wasm?'WebAssembly API exists':'WebAssembly unavailable');
+
+async function testJspi(){
+ const apiPresent=wasm &&
+   typeof WebAssembly.Suspending==='function' &&
+   typeof WebAssembly.promising==='function';
+ if(!apiPresent){
+   row('WebAssembly JSPI functional test',false,
+     'This WebView does not expose both JSPI APIs required by the port.');
+   return;
+ }
+
+ // Tiny test module: it calls an imported async function and returns its result.
+ // This verifies real suspension/resumption, not merely the presence of JS APIs.
+ const moduleBytes=new Uint8Array([
+   0x00,0x61,0x73,0x6d,0x01,0x00,0x00,0x00,
+   0x01,0x06,0x01,0x60,0x01,0x7f,0x01,0x7f,
+   0x02,0x12,0x01,0x03,0x65,0x6e,0x76,0x0a,0x61,0x73,0x79,0x6e,0x63,0x56,0x61,0x6c,0x75,0x65,0x00,0x00,
+   0x03,0x02,0x01,0x00,
+   0x07,0x07,0x01,0x03,0x72,0x75,0x6e,0x00,0x01,
+   0x0a,0x07,0x01,0x06,0x00,0x20,0x00,0x10,0x00,0x0b
+ ]);
+ try{
+   const imported=new WebAssembly.Suspending(async value=>{
+     await Promise.resolve();
+     return value+35;
+   });
+   const result=await WebAssembly.instantiate(moduleBytes,{env:{asyncValue:imported}});
+   const answer=await WebAssembly.promising(result.instance.exports.run)(7);
+   const passed=answer===42;
+   row('WebAssembly JSPI functional test',passed,
+     passed?'A WebAssembly call suspended on a Promise and resumed with the correct result.':
+       'The JSPI test ran but returned an unexpected value: '+String(answer));
+ }catch(error){
+   row('WebAssembly JSPI functional test',false,
+     'JSPI APIs exist, but a real async WebAssembly call failed: '+String(error));
+ }
+}
+testJspi();
+
 let gl2=false;
-try{const c=document.createElement('canvas');gl2=!!c.getContext('webgl2');}catch(e){}
-row('WebGL 2',gl2,gl2?'WebGL 2 context created':'WebGL 2 context unavailable');
+try{
+ const canvas=document.createElement('canvas');
+ const gl=canvas.getContext('webgl2');
+ gl2=!!gl;
+ if(gl){
+   const shader=gl.createShader(gl.VERTEX_SHADER);
+   gl.shaderSource(shader,'#version 300 es\\nvoid main(){gl_Position=vec4(0.0);}');
+   gl.compileShader(shader);
+   gl2=gl.getShaderParameter(shader,gl.COMPILE_STATUS)===true;
+   gl.deleteShader(shader);
+ }
+}catch(error){}
+row('WebGL 2',gl2,gl2?'WebGL 2 context and a basic GLSL ES 3.00 shader succeeded':'WebGL 2 context or shader compilation failed');
+
 const audio=!!(window.AudioContext||window.webkitAudioContext);
 row('WebAudio',audio,audio?'AudioContext API exists':'WebAudio unavailable');
-row('SharedArrayBuffer',typeof SharedArrayBuffer!=='undefined',typeof SharedArrayBuffer!=='undefined'?'SharedArrayBuffer exposed':'SharedArrayBuffer not exposed (not necessarily a blocker for this port)');
+const shared=typeof SharedArrayBuffer!=='undefined';
+row('SharedArrayBuffer',shared,shared?'SharedArrayBuffer exposed':'Not exposed; this is diagnostic and may not block this port');
 row('User agent',null,navigator.userAgent);
 row('Screen',null,screen.width+' × '+screen.height+'; DPR '+devicePixelRatio);
 </script>
