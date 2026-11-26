@@ -21,6 +21,10 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> uri?.let(::onGameFolderSelected) }
 
+    private val chooseAssets = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> uri?.let(::onAssetsFolderSelected) }
+
     private val chooseMods = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -64,6 +68,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(android.content.Intent(this, PrototypeGameActivity::class.java))
         }
         val gameButton = makeButton("SELECT ORIGINAL GAME DATA FOLDER") { chooseGame.launch(null) }
+        val assetsButton = makeButton("IMPORT GAME SPRITES & ASSETS") { chooseAssets.launch(null) }
         val scanButton = makeButton("SCAN SELECTED GAME DATA") { scanGameData() }
         val loadButton = makeButton("PARSE GAME RESOURCE METADATA") { loadGameResources() }
         val modsButton = makeButton("SELECT MODS FOLDER") { chooseMods.launch(null) }
@@ -74,7 +79,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
-        listOf(heading, status, playButton, gameButton, scanButton, loadButton, modsButton, note).forEach {
+        listOf(heading, status, playButton, gameButton, assetsButton, scanButton, loadButton, modsButton, note).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -96,6 +101,24 @@ class MainActivity : AppCompatActivity() {
             if (valid) "Game data folder saved." else "Folder saved. It will need validation by the native resource loader.",
             Toast.LENGTH_LONG
         ).show()
+    }
+
+    private fun onAssetsFolderSelected(uri: Uri) {
+        persistReadPermission(uri)
+        if (!uriLooksLikeResources(uri)) {
+            Toast.makeText(this, "Choose the game's resources folder (containing gfx, rooms and XML files).", Toast.LENGTH_LONG).show()
+            return
+        }
+        installManager.saveGameFolder(uri)
+        status.text = "Game sprites & assets folder: " + (installManager.folderName(uri) ?: "selected")
+        Toast.makeText(this, "Assets folder linked. Files stay on your device and are read when needed.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun uriLooksLikeResources(uri: Uri): Boolean {
+        val folder = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, uri) ?: return false
+        if (!folder.isDirectory) return false
+        val names = folder.listFiles().mapNotNull { it.name?.lowercase() }.toSet()
+        return "gfx" in names && ("rooms" in names || "xml" in names)
     }
 
     private fun scanGameData() {
