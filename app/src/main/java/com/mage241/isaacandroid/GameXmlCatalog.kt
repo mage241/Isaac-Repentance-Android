@@ -6,6 +6,39 @@ data class GameXmlQuery(
     val attributes: Map<String, String> = emptyMap()
 )
 
+data class GameItemDefinition(
+    val id: Int,
+    val kind: String,
+    val nameKey: String?,
+    val descriptionKey: String?,
+    val graphics: String?,
+    val attributes: Map<String, String>
+)
+
+data class GamePlayerDefinition(
+    val id: Int,
+    val nameKey: String?,
+    val skin: String?,
+    val attributes: Map<String, String>
+)
+
+data class GameStageDefinition(
+    val id: Int,
+    val nameKey: String?,
+    val roomFile: String?,
+    val musicId: Int?,
+    val backdropId: Int?,
+    val attributes: Map<String, String>
+)
+
+data class GameItemPoolEntry(
+    val pool: String,
+    val itemId: Int,
+    val weight: Float?,
+    val decreaseBy: Float?,
+    val removeOn: Float?
+)
+
 /** Queryable index over XML configuration records retained from the selected game data. */
 class GameXmlCatalog(records: List<GameXmlRecord>) {
     private val entries = records.toList()
@@ -22,4 +55,42 @@ class GameXmlCatalog(records: List<GameXmlRecord>) {
         }
 
     fun first(query: GameXmlQuery): GameXmlRecord? = find(query).firstOrNull()
+
+    fun items(): List<GameItemDefinition> = find(GameXmlQuery(sourceFile = "items.xml"))
+        .mapNotNull { record ->
+            val id = record.attributes["id"]?.toIntOrNull() ?: return@mapNotNull null
+            GameItemDefinition(
+                id, record.tag, record.attributes["name"], record.attributes["description"],
+                record.attributes["gfx"], record.attributes
+            )
+        }
+
+    fun players(): List<GamePlayerDefinition> = find(GameXmlQuery(sourceFile = "players.xml", tag = "player"))
+        .mapNotNull { record ->
+            val id = record.attributes["id"]?.toIntOrNull() ?: return@mapNotNull null
+            GamePlayerDefinition(id, record.attributes["name"], record.attributes["skin"], record.attributes)
+        }
+
+    fun stages(): List<GameStageDefinition> = find(GameXmlQuery(sourceFile = "stages.xml", tag = "stage"))
+        .mapNotNull { record ->
+            val id = record.attributes["id"]?.toIntOrNull() ?: return@mapNotNull null
+            GameStageDefinition(
+                id, record.attributes["name"], record.attributes["path"],
+                record.attributes["music"]?.toIntOrNull(),
+                record.attributes["backdrop"]?.toIntOrNull(),
+                record.attributes
+            )
+        }
+
+    fun itemPoolEntries(): List<GameItemPoolEntry> =
+        find(GameXmlQuery(sourceFile = "itempools.xml", tag = "Item")).mapNotNull { record ->
+            val itemId = record.attributes["Id"]?.toIntOrNull() ?: return@mapNotNull null
+            val pool = record.parentAttributes.entries.firstOrNull { it.key.equals("Name", true) }?.value
+                ?: return@mapNotNull null
+            GameItemPoolEntry(
+                pool, itemId, record.attributes["Weight"]?.toFloatOrNull(),
+                record.attributes["DecreaseBy"]?.toFloatOrNull(),
+                record.attributes["RemoveOn"]?.toFloatOrNull()
+            )
+        }
 }
