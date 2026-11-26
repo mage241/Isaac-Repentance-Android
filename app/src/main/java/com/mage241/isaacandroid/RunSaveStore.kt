@@ -50,6 +50,9 @@ object RunSaveStore {
         require(save.collectedItemIds.size <= MAX_ITEMS)
         require(save.roomStates.size <= MAX_ROOMS)
         require(save.currentRoomId in save.layout.rooms.map { it.id })
+        validateLayout(save.layout)
+        require(save.roomStates.map { it.roomId }.toSet().size == save.roomStates.size)
+        require(save.roomStates.all { state -> save.layout.rooms.any { it.id == state.roomId } })
         require(save.health >= 0 && save.maxHealth >= 0 && save.health <= save.maxHealth)
         require(save.coins >= 0 && save.keys >= 0 && save.bombs >= 0)
 
@@ -73,6 +76,8 @@ object RunSaveStore {
                 out.writeInt(room.id)
                 out.writeInt(room.mapX)
                 out.writeInt(room.mapY)
+                require(room.template.sourceFile.toByteArray(StandardCharsets.UTF_8).size <= MAX_PATH_BYTES)
+                require(!room.template.sourceFile.startsWith("/") && ".." !in room.template.sourceFile.split('/'))
                 out.writeUTF(room.template.sourceFile)
                 out.writeLong(room.template.type)
                 out.writeLong(room.template.variant)
@@ -93,6 +98,33 @@ object RunSaveStore {
             }
         }
         return bytes.toByteArray().also { require(it.size <= MAX_BYTES) { "Run save exceeds size limit" } }
+    }
+
+    private fun validateLayout(layout: GeneratedFloorLayout) {
+        val rooms = layout.rooms.associateBy { it.id }
+        require(rooms.size == layout.rooms.size) { "Duplicate room IDs" }
+        require(layout.connections.size == layout.rooms.size - 1) { "Floor graph must be a tree" }
+        val visited = mutableSetOf<Int>()
+        val queue = java.util.ArrayDeque<Int>()
+        queue.add(layout.rooms.first().id)
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            if (!visited.add(id)) continue
+            layout.connections.filter { it.fromRoomId == id || it.toRoomId == id }.forEach { edge ->
+                val from = rooms.getValue(edge.fromRoomId)
+                val to = rooms.getValue(edge.toRoomId)
+                val direction = if (edge.fromRoomId == id) edge.direction else edge.direction.opposite()
+                require(direction in from.openDoors && direction.opposite() in to.openDoors) {
+                    "Saved room connection has incompatible doors"
+                }
+                val (dx, dy) = direction.offset()
+                require(to.mapX == from.mapX + dx && to.mapY == from.mapY + dy) {
+                    "Saved room connection has invalid geometry"
+                }
+                queue.add(if (edge.fromRoomId == id) edge.toRoomId else edge.fromRoomId)
+            }
+        }
+        require(visited.size == layout.rooms.size) { "Saved floor layout is disconnected" }
     }
 
     fun decode(bytes: ByteArray, roomLibrary: List<StbRoomTemplate>): RunSaveResult = try {
@@ -158,6 +190,8 @@ object RunSaveStore {
             }
             require(input.available() == 0) { "Unexpected trailing data in run save" }
             require(currentRoomId in roomIds)
+            validateLayout(GeneratedFloorLayout(seed, rooms, edges))
+            require(states.map { it.roomId }.toSet().size == states.size)
             RunSaveResult.Success(
                 NativeRunSave(
                     seed, stageId, characterId, currentRoomId, health, maxHealth, coins, keys,
