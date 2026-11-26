@@ -1,0 +1,151 @@
+package com.mage241.isaacandroid
+
+import android.content.Context
+import android.net.Uri
+import android.util.Xml
+import androidx.documentfile.provider.DocumentFile
+import org.xmlpull.v1.XmlPullParser
+import java.util.ArrayDeque
+
+data class IsaacEntityDefinition(
+    val name: String,
+    val id: String?,
+    val variant: String?,
+    val subtype: String?
+)
+
+data class IsaacResourceCatalog(
+    val entities: List<IsaacEntityDefinition>,
+    val animationFiles: Int,
+    val animationClips: Int,
+    val roomFiles: Int,
+    val textureFiles: Int,
+    val audioFiles: Int,
+    val filesVisited: Int,
+    val truncated: Boolean,
+    val warnings: List<String>
+) {
+    fun summary(): String = buildString {
+        append("Native resource metadata loaded")
+        append("\nEntity definitions: ").append(entities.size)
+        append("\nANM2 files / clips inspected: ").append(animationFiles).append(" / ").append(animationClips)
+        append("\nSTB room files: ").append(roomFiles)
+        append("\nPNG textures: ").append(textureFiles)
+        append("\nAudio files: ").append(audioFiles)
+        append("\nFiles visited: ").append(filesVisited)
+        if (truncated) append("\nScan reached its safety limit.")
+        if (warnings.isNotEmpty()) append("\nWarnings: ").append(warnings.take(3).joinToString("; "))
+        append("\nThis indexes metadata only; rendering and room decoding are still pending.")
+    }
+}
+
+/** Read-only parser for selected game resources. It does not extract or upload game assets. */
+class IsaacResourceLoader(context: Context) {
+    private val appContext = context.applicationContext
+    private data class Node(val file: DocumentFile, val depth: Int)
+
+    fun load(treeUri: Uri, maxFiles: Int = 30_000, maxDepth: Int = 12): IsaacResourceCatalog {
+        val selected = DocumentFile.fromTreeUri(appContext, treeUri)
+            ?: throw IllegalArgumentException("Selected game folder is no longer accessible")
+        val resources = findResourcesDirectory(selected, maxFiles, maxDepth)
+            ?: throw IllegalArgumentException("Could not find a resources folder")
+        val queue = ArrayDeque<Node>()
+        queue.add(Node(resources, 0))
+        val entities = mutableListOf<IsaacEntityDefinition>()
+        val warnings = mutableListOf<String>()
+        var visited = 0
+        var anm2Files = 0
+        var animationClips = 0
+        var roomFiles = 0
+        var textureFiles = 0
+        var audioFiles = 0
+        var truncated = false
+
+        while (queue.isNotEmpty()) {
+            if (visited >= maxFiles) {
+                truncated = true
+                break
+            }
+            val current = queue.removeFirst()
+            visited++
+            if (current.file.isDirectory) {
+                if (current.depth < maxDepth) {
+                    current.file.listFiles().forEach { queue.add(Node(it, current.depth + 1)) }
+                } else if (current.file.listFiles().isNotEmpty()) {
+                    truncated = true
+                }
+                continue
+            }
+
+            when (current.file.name.orEmpty().substringAfterLast('.', "").lowercase()) {
+                "xml" -> if (current.file.name.equals("entities2.xml", true)) {
+                    runCatching { parseXml(current.file) { parser ->
+                        if (parser.name.equals("entity", true) && entities.size < 10_000) {
+                            val name = parser.getAttributeValue(null, "name").orEmpty()
+                            if (name.isNotBlank()) {
+                                entities.add(
+                                    IsaacEntityDefinition(
+                                        name,
+                                        parser.getAttributeValue(null, "id"),
+                                        parser.getAttributeValue(null, "variant"),
+                                        parser.getAttributeValue(null, "subtype")
+                                    )
+                                )
+                            }
+                        }
+                    } }.onFailure { warnings.add("entities2.xml: ${it.message ?: "parse error"}") }
+                }
+                "anm2" -> {
+                    anm2Files++
+                    if (anm2Files <= 256) {
+                        runCatching {
+                            parseXml(current.file) { parser ->
+                                if (parser.name.equals("Animation", true)) animationClips++
+                            }
+                        }.onFailure { warnings.add("ANM2 parse warning: ${it.message ?: "invalid XML"}") }
+                    }
+                }
+                "stb" -> roomFiles++
+                "png" -> textureFiles++
+                "ogg", "wav", "mp3" -> audioFiles++
+            }
+        }
+
+        if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
+        if (anm2Files > 256) warnings.add("Only the first 256 ANM2 files were parsed for clip metadata")
+        return IsaacResourceCatalog(
+            entities, anm2Files, animationClips, roomFiles, textureFiles,
+            audioFiles, visited, truncated, warnings.distinct()
+        )
+    }
+
+    private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int): DocumentFile? {
+        if (root.isDirectory && root.name.equals("resources", true)) return root
+        val queue = ArrayDeque<Node>()
+        queue.add(Node(root, 0))
+        var visited = 0
+        while (queue.isNotEmpty() && visited < maxFiles) {
+            val current = queue.removeFirst()
+            visited++
+            if (!current.file.isDirectory) continue
+            if (current.file.name.equals("resources", true)) return current.file
+            if (current.depth < maxDepth) {
+                current.file.listFiles().forEach { queue.add(Node(it, current.depth + 1)) }
+            }
+        }
+        return null
+    }
+
+    private inline fun parseXml(file: DocumentFile, onStartTag: (XmlPullParser) -> Unit) {
+        val input = appContext.contentResolver.openInputStream(file.uri)
+            ?: throw IllegalStateException("Cannot open ${file.name}")
+        input.use { stream ->
+            val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            parser.setInput(stream, "UTF-8")
+            while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType == XmlPullParser.START_TAG) onStartTag(parser)
+            }
+        }
+    }
+}
