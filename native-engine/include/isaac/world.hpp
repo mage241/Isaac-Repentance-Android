@@ -22,6 +22,7 @@ public:
     std::uint32_t spawn(Entity entity);
     bool remove(std::uint32_t id);
     void clearRoomEntities() noexcept;
+    bool setPlayerHealth(float health) noexcept;
     void setPlayerInput(InputState input) noexcept;
     void tick(float deltaSeconds);
     const std::vector<Entity>& entities() const noexcept { return entities_; }
