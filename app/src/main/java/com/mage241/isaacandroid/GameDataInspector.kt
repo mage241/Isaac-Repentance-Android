@@ -40,7 +40,7 @@ data class GameDataReport(
 class GameDataInspector(context: Context) {
     private val appContext = context.applicationContext
 
-    fun inspect(treeUri: Uri, maxEntries: Int = 30_000, maxDepth: Int = 12): GameDataReport {
+    fun inspect(treeUri: Uri, maxEntries: Int = 4_000, maxDepth: Int = 8): GameDataReport {
         require(maxEntries > 0) { "maxEntries must be positive" }
         require(maxDepth >= 0) { "maxDepth cannot be negative" }
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
@@ -90,37 +90,26 @@ class GameDataInspector(context: Context) {
         var xmlDirectory = false
         var audio = false
         val extensionCounts = mutableMapOf<String, Int>()
-        if (resourceRoot != null) {
-            val rootChildren = children(resourceRoot!!)
+
+        // Folder selection is a quick validation step, not a full file inventory.
+        // Inspect only the resource root and its immediate metadata directories.
+        resourceRoot?.let { root ->
+            val rootChildren = children(root)
             graphics = rootChildren.any { it.isDirectory && it.name.equals("gfx", true) }
-            val scan = ArrayDeque<Pending>()
-            scan.add(Pending(resourceRoot!!, 0))
-            while (scan.isNotEmpty()) {
-                if (visited >= maxEntries) {
-                    truncated = true
-                    break
-                }
-                val current = scan.removeFirst()
-                visited++
-                val name = current.node.name.orEmpty()
-                if (current.node.isDirectory) {
-                    when (name.lowercase()) {
-                        "rooms" -> rooms = true
-                        "xml" -> xmlDirectory = true
-                        "sfx", "music" -> audio = true
-                    }
-                    if (current.depth < maxDepth) {
-                        children(current.node).forEach { scan.add(Pending(it, current.depth + 1)) }
-                    } else if (children(current.node).isNotEmpty()) {
-                        truncated = true
-                    }
-                } else {
-                    val lower = name.lowercase()
-                    val ext = lower.substringAfterLast('.', "")
-                    if (ext.isNotEmpty()) extensionCounts[ext] = (extensionCounts[ext] ?: 0) + 1
-                    if (lower == "entities2.xml") entities = true
+            rooms = rootChildren.any { it.isDirectory && it.name.equals("rooms", true) }
+            val xmlFolder = rootChildren.firstOrNull { it.isDirectory && it.name.equals("xml", true) }
+            xmlDirectory = xmlFolder != null
+            audio = rootChildren.any {
+                it.isDirectory && (it.name.equals("sfx", true) || it.name.equals("music", true))
+            }
+            entities = rootChildren.any { !it.isDirectory && it.name.equals("entities2.xml", true) }
+            if (!entities && xmlFolder != null) {
+                entities = children(xmlFolder).any {
+                    !it.isDirectory && it.name.equals("entities2.xml", true)
                 }
             }
+            // Counts are deliberately omitted here. The metadata parser owns
+            // expensive recursive enumeration when the user explicitly requests it.
         }
 
         return GameDataReport(
