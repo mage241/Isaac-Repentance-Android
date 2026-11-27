@@ -4,6 +4,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ProgressBar
+import android.widget.FrameLayout
+import androidx.appcompat.app.AlertDialog
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -192,6 +195,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showProgress(title: String): Pair<AlertDialog, TextView> {
+        val message = TextView(this).apply {
+            text = "Starting…"
+            textSize = 14f
+            setPadding(0, 14, 0, 12)
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 8)
+            addView(message, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(bar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                12
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(content)
+            .setCancelable(false)
+            .create()
+        dialog.show()
+        return dialog to message
+    }
+
+    private fun updateProgress(dialog: AlertDialog, message: TextView, text: String) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && dialog.isShowing) message.text = text
+        }
+    }
+
     private fun scanGameData() {
         val uri = installManager.getAssetsFolder() ?: installManager.getGameFolder()
         if (uri == null) {
@@ -199,11 +238,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val request = inspectionGeneration.incrementAndGet()
+        val (dialog, progressText) = showProgress("Scanning game data")
         status.text = "Scanning linked assets in the background…"
         ioExecutor.execute {
-            val result = runCatching { inspector.inspect(uri) }
+            val result = runCatching {
+                inspector.inspect(uri) { count ->
+                    updateProgress(dialog, progressText, "Searching for the resources folder…\nEntries checked: $count")
+                }
+            }
             runOnUiThread {
-                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) {
+                    dialog.dismiss()
+                    return@runOnUiThread
+                }
+                dialog.dismiss()
                 result.onSuccess { status.text = it.summary() }
                     .onFailure { status.text = "Could not scan this folder: ${it.message ?: "unknown error"}" }
                 refreshStatusFooter()
@@ -218,11 +266,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val request = inspectionGeneration.incrementAndGet()
+        val (dialog, progressText) = showProgress("Parsing game data")
         status.text = "Parsing linked asset metadata in the background…"
         ioExecutor.execute {
-            val result = runCatching { resourceLoader.load(uri) }
+            val result = runCatching {
+                resourceLoader.load(uri) { phase, count ->
+                    updateProgress(dialog, progressText, "$phase\nEntries processed: $count")
+                }
+            }
             runOnUiThread {
-                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) {
+                    dialog.dismiss()
+                    return@runOnUiThread
+                }
+                dialog.dismiss()
                 result.onSuccess { status.text = it.summary() }
                     .onFailure { status.text = "Resource parsing failed: ${it.message ?: "unknown error"}" }
                 refreshStatusFooter()
