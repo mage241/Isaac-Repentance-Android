@@ -464,8 +464,8 @@ private class PrototypeRoomView(context: android.content.Context) : View(context
         val gap = 2.5f * u
         val contentWidth = (maxX - minX + 1) * (cellW + gap) - gap
         val contentHeight = (maxY - minY + 1) * (cellH + gap) - gap
-        val availableWidth = panel.width - 14f * u
-        val availableHeight = panel.height - 22f * u
+        val availableWidth = panel.width() - 14f * u
+        val availableHeight = panel.height() - 22f * u
         val scale = minOf(1f, availableWidth / contentWidth.coerceAtLeast(1f),
             availableHeight / contentHeight.coerceAtLeast(1f))
         val drawW = cellW * scale
