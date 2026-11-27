@@ -201,7 +201,8 @@ class MainActivity : AppCompatActivity() {
         status.text = buildString {
             append("Original game folder: ")
             append(gameUri?.let { installManager.folderName(it) } ?: "not selected")
-            append('\n')            append("Classic Repentance assets: ")
+            append('\n')
+            append("Classic Repentance assets: ")
             append(assetsUri?.let { installManager.folderName(it) } ?: "not selected")
             append('\n')            append("Select assets, then use SCAN and PARSE to verify them.")
         }
