@@ -103,24 +103,22 @@ class MainActivity : AppCompatActivity() {
         Button(this).apply { text = label; setOnClickListener { action() } }
 
     private fun onGameFolderSelected(uri: Uri) {
-        saveSelectedFolder(uri)
-        validateSelectedFolder(uri, "Checking selected game folder…")
+        persistReadPermission(uri)
+        installManager.saveGameFolder(uri)
+        status.text = "Original game folder saved. Checking it…"
+        validateSelectedFolder(uri, "Checking original game folder…")
     }
 
     private fun onAssetsFolderSelected(uri: Uri) {
-        saveSelectedFolder(uri)
-        validateSelectedFolder(uri, "Checking selected asset folder…")
-    }
-
-    private fun saveSelectedFolder(uri: Uri) {
         persistReadPermission(uri)
-        installManager.saveGameFolder(uri)
-        status.text = "Folder linked. Checking its structure in the background…"
+        installManager.saveAssetsFolder(uri)
+        status.text = "Classic Repentance asset folder saved. Checking it…"
         Toast.makeText(
             this,
-            "Folder linked. Files stay in their original location; nothing is copied.",
+            "Asset folder linked. Checking its contents now; files are not copied.",
             Toast.LENGTH_LONG
         ).show()
+        validateSelectedFolder(uri, "Checking classic Repentance assets…")
     }
 
     /**
@@ -152,13 +150,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scanGameData() {
-        val uri = installManager.getGameFolder()
+        val uri = installManager.getAssetsFolder() ?: installManager.getGameFolder()
         if (uri == null) {
-            Toast.makeText(this, "Select your game data folder first.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Select your classic Repentance assets folder first.", Toast.LENGTH_SHORT).show()
             return
         }
         val request = inspectionGeneration.incrementAndGet()
-        status.text = "Scanning game data in the background…"
+        status.text = "Scanning linked assets in the background…"
         ioExecutor.execute {
             val result = runCatching { inspector.inspect(uri) }
             runOnUiThread {
@@ -170,13 +168,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadGameResources() {
-        val uri = installManager.getGameFolder()
+        val uri = installManager.getAssetsFolder() ?: installManager.getGameFolder()
         if (uri == null) {
-            Toast.makeText(this, "Select your game data folder first.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Select your classic Repentance assets folder first.", Toast.LENGTH_SHORT).show()
             return
         }
         val request = inspectionGeneration.incrementAndGet()
-        status.text = "Parsing local game metadata in the background…"
+        status.text = "Parsing linked asset metadata in the background…"
         ioExecutor.execute {
             val result = runCatching { resourceLoader.load(uri) }
             runOnUiThread {
@@ -198,11 +196,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
-        val uri = installManager.getGameFolder()
-        status.text = if (uri == null) {
-            "Game data folder: not selected"
-        } else {
-            "Game data folder: " + (installManager.folderName(uri) ?: "selected")
+        val gameUri = installManager.getGameFolder()
+        val assetsUri = installManager.getAssetsFolder()
+        status.text = buildString {
+            append("Original game folder: ")
+            append(gameUri?.let { installManager.folderName(it) } ?: "not selected")
+            append("\\nClassic Repentance assets: ")
+            append(assetsUri?.let { installManager.folderName(it) } ?: "not selected")
+            append("\\nSelect assets, then use SCAN and PARSE to verify them.")
         }
     }
 }
