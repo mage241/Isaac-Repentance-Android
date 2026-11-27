@@ -40,7 +40,7 @@ data class GameDataReport(
 class GameDataInspector(context: Context) {
     private val appContext = context.applicationContext
 
-    fun inspect(treeUri: Uri, maxEntries: Int = 4_000, maxDepth: Int = 8): GameDataReport {
+    fun inspect(treeUri: Uri, maxEntries: Int = 4_000, maxDepth: Int = 8, onProgress: (Int) -> Unit = {}): GameDataReport {
         require(maxEntries > 0) { "maxEntries must be positive" }
         require(maxDepth >= 0) { "maxDepth cannot be negative" }
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
@@ -70,6 +70,7 @@ class GameDataInspector(context: Context) {
             }
             val current = queue.removeFirst()
             visited++
+            if (visited == 1 || visited % 10 == 0) onProgress(visited)
             if (!current.node.isDirectory) continue
             if (isResourceRoot(current.node)) {
                 resourceRoot = current.node
@@ -93,6 +94,7 @@ class GameDataInspector(context: Context) {
 
         // Folder selection is a quick validation step, not a full file inventory.
         // Inspect only the resource root and its immediate metadata directories.
+        onProgress(visited)
         resourceRoot?.let { root ->
             val rootChildren = children(root)
             graphics = rootChildren.any { it.isDirectory && it.name.equals("gfx", true) }
