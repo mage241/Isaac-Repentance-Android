@@ -215,8 +215,10 @@ class IsaacResourceLoader(context: Context) {
         )
     }
 
+    // Do not turn storage-provider failures into an empty directory: that made a
+    // failed scan look exactly like a folder containing no game data.
     private fun listChildren(folder: DocumentFile): List<DocumentFile> =
-        runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+        folder.listFiles().toList()
 
     private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int, onProgress: (Int) -> Unit): DocumentFile? {
         // Repentance and Repentance+ installations can be selected at different
@@ -231,19 +233,27 @@ class IsaacResourceLoader(context: Context) {
         if (isGameResources(root)) return root
         val queue = ArrayDeque<Node>()
         queue.add(Node(root, 0, ""))
-        var visited = 0
-        while (queue.isNotEmpty() && visited < maxFiles) {
+        var visitedDirectories = 0
+        while (queue.isNotEmpty() && visitedDirectories < maxFiles) {
             val current = queue.removeFirst()
-            visited++
-            if (visited == 1 || visited % 10 == 0) onProgress(visited)
             if (!current.file.isDirectory) continue
+            visitedDirectories++
+            if (visitedDirectories == 1 || visitedDirectories % 10 == 0) onProgress(visitedDirectories)
             if (isGameResources(current.file)) return current.file
             if (current.depth < maxDepth) {
-                listChildren(current.file).forEach { child ->
-                    val childName = child.name.orEmpty()
-                    val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
-                    queue.add(Node(child, current.depth + 1, childPath))
-                }
+                // Count directories, not every file in the install folder. The old
+                // traversal could exhaust its budget on unrelated files before
+                // reaching the actual resources directory.
+                listChildren(current.file).asSequence()
+                    .filter { it.isDirectory }
+                    .sortedBy { child ->
+                        when (child.name.orEmpty().lowercase()) {
+                            "resources" -> 0
+                            "data", "content" -> 1
+                            else -> 2
+                        }
+                    }
+                    .forEach { child -> queue.add(Node(child, current.depth + 1, "")) }
             }
         }
         return null
