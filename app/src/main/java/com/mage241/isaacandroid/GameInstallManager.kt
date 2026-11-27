@@ -15,6 +15,13 @@ class GameInstallManager(context: Context) {
     fun getGameFolder(): Uri? =
         prefs.getString("game_uri", null)?.let(Uri::parse)
 
+    fun saveAssetsFolder(uri: Uri) {
+        prefs.edit().putString("assets_uri", uri.toString()).apply()
+    }
+
+    fun getAssetsFolder(): Uri? =
+        prefs.getString("assets_uri", null)?.let(Uri::parse)
+
     fun folderName(uri: Uri): String? =
         DocumentFile.fromTreeUri(appContext, uri)?.name
 
