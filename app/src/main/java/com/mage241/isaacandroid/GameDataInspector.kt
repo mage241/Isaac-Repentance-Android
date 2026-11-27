@@ -46,8 +46,10 @@ class GameDataInspector(context: Context) {
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: return emptyReport()
 
+        // Propagate provider/permission errors instead of silently reporting an
+        // inaccessible folder as an empty game-data directory.
         fun children(folder: DocumentFile): List<DocumentFile> =
-            runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
+            folder.listFiles().toList()
 
         fun isResourceRoot(folder: DocumentFile): Boolean {
             if (!folder.isDirectory) return false
@@ -77,9 +79,16 @@ class GameDataInspector(context: Context) {
                 break
             }
             if (current.depth < maxDepth) {
-                children(current.node).filter { it.isDirectory }.forEach {
-                    queue.add(Pending(it, current.depth + 1))
-                }
+                children(current.node).asSequence()
+                    .filter { it.isDirectory }
+                    .sortedBy {
+                        when (it.name.orEmpty().lowercase()) {
+                            "resources" -> 0
+                            "data", "content" -> 1
+                            else -> 2
+                        }
+                    }
+                    .forEach { queue.add(Pending(it, current.depth + 1)) }
             } else if (children(current.node).any { it.isDirectory }) {
                 truncated = true
             }
