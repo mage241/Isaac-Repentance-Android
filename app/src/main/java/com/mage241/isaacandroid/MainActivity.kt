@@ -10,6 +10,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.documentfile.provider.DocumentFile
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -21,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var resourceLoader: IsaacResourceLoader
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val inspectionGeneration = AtomicInteger(0)
+    private val prefs by lazy { getSharedPreferences("isaac_native", MODE_PRIVATE) }
 
     private val chooseGame = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -32,14 +34,7 @@ class MainActivity : AppCompatActivity() {
 
     private val chooseMods = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        uri?.let {
-            persistReadPermission(it)
-            getSharedPreferences("isaac_native", MODE_PRIVATE)
-                .edit().putString("mods_uri", it.toString()).apply()
-            Toast.makeText(this, "Mods folder saved. Mod loading is not implemented yet.", Toast.LENGTH_LONG).show()
-        }
-    }
+    ) { uri -> uri?.let(::onModsFolderSelected) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +70,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, 16, 0, 14)
         }
+
         val playButton = makeButton("OPEN NATIVE ENGINE TEST ROOM") {
             startActivity(android.content.Intent(this, PrototypeGameActivity::class.java))
         }
@@ -83,14 +79,21 @@ class MainActivity : AppCompatActivity() {
         val scanButton = makeButton("SCAN SELECTED GAME DATA") { scanGameData() }
         val loadButton = makeButton("PARSE GAME RESOURCE METADATA") { loadGameResources() }
         val modsButton = makeButton("SELECT MODS FOLDER") { chooseMods.launch(null) }
+        val checkButton = makeButton("CHECK ALL SAVED FOLDERS") { checkSavedFolders() }
+        val clearAssetsButton = makeButton("CLEAR SAVED ASSET FOLDER") { clearSavedFolder("assets") }
+        val clearModsButton = makeButton("CLEAR SAVED MODS FOLDER") { clearSavedFolder("mods") }
+
         val note = TextView(this).apply {
-            text = "Repentance+ native engine development build. Classic Repentance resources are supported as the shared base pack; Repentance+ exclusive content is not included yet. The test room is a prototype. Your game files stay on your device."
+            text = "Native Repentance+ development build. Classic Repentance resources are the shared base pack; Repentance+ exclusive content is not included yet. The test room is a prototype. Your game files stay on your device."
             textSize = 12f
             setTextColor(0xFFB8B1BE.toInt())
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
-        listOf(heading, status, playButton, gameButton, assetsButton, scanButton, loadButton, modsButton, note).forEach {
+        listOf(
+            heading, status, playButton, gameButton, assetsButton, scanButton,
+            loadButton, modsButton, checkButton, clearAssetsButton, clearModsButton, note
+        ).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -105,14 +108,14 @@ class MainActivity : AppCompatActivity() {
     private fun onGameFolderSelected(uri: Uri) {
         persistReadPermission(uri)
         installManager.saveGameFolder(uri)
-        status.text = "Original game folder saved. Checking it…"
+        status.text = "Original game folder saved. Checking access…"
         validateSelectedFolder(uri, "Checking original game folder…")
     }
 
     private fun onAssetsFolderSelected(uri: Uri) {
         persistReadPermission(uri)
         installManager.saveAssetsFolder(uri)
-        status.text = "Classic Repentance asset folder saved. Checking it…"
+        status.text = "Classic Repentance asset folder saved. Checking access…"
         Toast.makeText(
             this,
             "Asset folder linked. Checking its contents now; files are not copied.",
@@ -121,9 +124,37 @@ class MainActivity : AppCompatActivity() {
         validateSelectedFolder(uri, "Checking classic Repentance assets…")
     }
 
+    private fun onModsFolderSelected(uri: Uri) {
+        persistReadPermission(uri)
+        prefs.edit().putString("mods_uri", uri.toString()).apply()
+        val request = inspectionGeneration.incrementAndGet()
+        status.text = "Mods folder saved. Checking whether Android can read it…"
+        ioExecutor.execute {
+            val result = runCatching {
+                val folder = DocumentFile.fromTreeUri(this, uri)
+                    ?: throw IllegalStateException("Android could not open this folder")
+                if (!folder.isDirectory) throw IllegalArgumentException("The selected location is not a folder")
+                val children = folder.listFiles()
+                val directories = children.count { it.isDirectory }
+                val files = children.count { it.isFile }
+                "Mods folder is readable: ${folder.name ?: "selected folder"}" +
+                    "\nTop-level mod folders: $directories" +
+                    "\nTop-level files: $files" +
+                    "\nMod execution is not implemented yet; this only verifies folder access."
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                status.text = result.getOrElse {
+                    "Mods folder was saved, but Android could not read it: ${it.message ?: "unknown storage error"}"
+                }
+                refreshStatusFooter()
+            }
+        }
+    }
+
     /**
-     * Folder enumeration can be very slow with cloud-backed or large SAF providers.
-     * Never call DocumentFile.listFiles() from the picker callback/UI thread.
+     * Folder enumeration can be slow with cloud-backed or large SAF providers.
+     * Never call DocumentFile.listFiles() from a picker callback/UI thread.
      */
     private fun validateSelectedFolder(uri: Uri, initialMessage: String) {
         val request = inspectionGeneration.incrementAndGet()
@@ -137,14 +168,14 @@ class MainActivity : AppCompatActivity() {
                     if (!report.resourceRootFound) {
                         Toast.makeText(
                             this,
-                            "No resources directory found. Choose the folder containing gfx and rooms/XML.",
+                            "No resources directory found. Select the folder containing gfx and rooms/XML, or a parent folder.",
                             Toast.LENGTH_LONG
                         ).show()
                     }
                 }.onFailure {
-                    status.text = "Folder saved, but validation failed: " +
-                        (it.message ?: "storage provider unavailable")
+                    status.text = "Folder was saved, but validation failed: ${it.message ?: "storage provider unavailable"}"
                 }
+                refreshStatusFooter()
             }
         }
     }
@@ -163,6 +194,7 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
                 result.onSuccess { status.text = it.summary() }
                     .onFailure { status.text = "Could not scan this folder: ${it.message ?: "unknown error"}" }
+                refreshStatusFooter()
             }
         }
     }
@@ -181,8 +213,67 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
                 result.onSuccess { status.text = it.summary() }
                     .onFailure { status.text = "Resource parsing failed: ${it.message ?: "unknown error"}" }
+                refreshStatusFooter()
             }
         }
+    }
+
+    private fun checkSavedFolders() {
+        val gameUri = installManager.getGameFolder()
+        val assetsUri = installManager.getAssetsFolder()
+        val modsUri = prefs.getString("mods_uri", null)?.let(Uri::parse)
+        if (gameUri == null && assetsUri == null && modsUri == null) {
+            status.text = "No folders have been linked yet. Select your game data and classic assets folders."
+            return
+        }
+        val request = inspectionGeneration.incrementAndGet()
+        status.text = "Checking saved folder access…"
+        ioExecutor.execute {
+            fun check(label: String, uri: Uri?): String {
+                if (uri == null) return "$label: not selected"
+                return runCatching {
+                    val folder = DocumentFile.fromTreeUri(this, uri)
+                        ?: throw IllegalStateException("cannot open folder")
+                    if (!folder.isDirectory) throw IllegalStateException("not a directory")
+                    val count = folder.listFiles().size
+                    "$label: readable (${folder.name ?: "unnamed"}, $count direct entries)"
+                }.getOrElse { "$label: NOT READABLE (${it.message ?: "permission or provider error"})" }
+            }
+            val report = listOf(
+                check("Original game folder", gameUri),
+                check("Classic Repentance assets", assetsUri),
+                check("Mods folder", modsUri)
+            ).joinToString("\n")
+            runOnUiThread {
+                if (isFinishing || isDestroyed || inspectionGeneration.get() != request) return@runOnUiThread
+                status.text = report + "\n\nFolder links are separate. Scanning/parsing uses the classic assets folder first."
+            }
+        }
+    }
+
+    private fun clearSavedFolder(which: String) {
+        val uri = when (which) {
+            "assets" -> installManager.getAssetsFolder()
+            "mods" -> prefs.getString("mods_uri", null)?.let(Uri::parse)
+            else -> null
+        }
+        if (uri == null) {
+            Toast.makeText(this, "There is no saved $which folder link.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        when (which) {
+            "assets" -> getSharedPreferences("isaac_launcher", MODE_PRIVATE)
+                .edit().remove("assets_uri").apply()
+            "mods" -> prefs.edit().remove("mods_uri").apply()
+        }
+        runCatching {
+            contentResolver.releasePersistableUriPermission(
+                uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        inspectionGeneration.incrementAndGet()
+        refreshStatus()
+        Toast.makeText(this, "Saved $which folder link cleared. Original game folder was left unchanged.", Toast.LENGTH_LONG).show()
     }
 
     private fun persistReadPermission(uri: Uri) {
@@ -198,13 +289,26 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val gameUri = installManager.getGameFolder()
         val assetsUri = installManager.getAssetsFolder()
+        val modsUri = prefs.getString("mods_uri", null)?.let(Uri::parse)
         status.text = buildString {
             append("Original game folder: ")
             append(gameUri?.let { installManager.folderName(it) } ?: "not selected")
             append('\n')
             append("Classic Repentance assets: ")
             append(assetsUri?.let { installManager.folderName(it) } ?: "not selected")
-            append('\n')            append("Select assets, then use SCAN and PARSE to verify them.")
+            append('\n')
+            append("Mods folder: ")
+            append(modsUri?.let { installManager.folderName(it) } ?: "not selected")
+            append("\n\nSelect assets, then use SCAN and PARSE to verify them.")
+        }
+    }
+
+    private fun refreshStatusFooter() {
+        val savedMods = prefs.getString("mods_uri", null)?.let(Uri::parse)
+        val footer = "\n\nSaved mods folder: " +
+            (savedMods?.let { installManager.folderName(it) } ?: "not selected")
+        if (!status.text.toString().contains("Saved mods folder:")) {
+            status.append(footer)
         }
     }
 }
