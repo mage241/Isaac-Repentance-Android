@@ -82,6 +82,17 @@ class MainActivity : AppCompatActivity() {
         val checkButton = makeButton("CHECK ALL SAVED FOLDERS") { checkSavedFolders() }
         val clearAssetsButton = makeButton("CLEAR SAVED ASSET FOLDER") { clearSavedFolder("assets") }
         val clearModsButton = makeButton("CLEAR SAVED MODS FOLDER") { clearSavedFolder("mods") }
+        val deviceButton = makeButton("DEVICE COMPATIBILITY REPORT") {
+            status.text = DeviceCompatibility.createReport(this)
+        }
+        val saveButton = makeButton("CHECK CONTINUE SAVE") {
+            val exists = RunSaveFileRepository(this).hasSave()
+            status.text = if (exists) {
+                "A native continue save exists in app storage. Resume still requires compatible room data from your selected assets."
+            } else {
+                "No native continue save is currently stored on this device."
+            }
+        }
 
         val note = TextView(this).apply {
             text = "Native Repentance+ development build. Classic Repentance resources are the shared base pack; Repentance+ exclusive content is not included yet. The test room is a prototype. Your game files stay on your device."
@@ -92,7 +103,8 @@ class MainActivity : AppCompatActivity() {
         }
         listOf(
             heading, status, playButton, gameButton, assetsButton, scanButton,
-            loadButton, modsButton, checkButton, clearAssetsButton, clearModsButton, note
+            loadButton, modsButton, checkButton, clearAssetsButton, clearModsButton,
+            deviceButton, saveButton, note
         ).forEach {
             root.addView(it, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
