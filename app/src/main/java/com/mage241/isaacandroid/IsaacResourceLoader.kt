@@ -119,11 +119,34 @@ class IsaacResourceLoader(context: Context) {
             if (visited == 1 || visited % 10 == 0) onProgress("Parsing resource files…", visited)
             if (current.file.isDirectory) {
                 if (current.depth < maxDepth) {
-                    listChildren(current.file).forEach { child ->
-                        val childName = child.name.orEmpty()
-                        val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
-                        queue.add(Node(child, current.depth + 1, childPath))
-                    }
+                    listChildren(current.file)
+                        .sortedWith(
+                            compareBy<DocumentFile>(
+                                { if (it.isDirectory) 0 else 1 },
+                                {
+                                    when (it.name.orEmpty().lowercase()) {
+                                        "xml" -> 0
+                                        "rooms" -> 1
+                                        "gfx" -> 2
+                                        else -> 3
+                                    }
+                                },
+                                {
+                                    when (it.name.orEmpty().substringAfterLast('.', "").lowercase()) {
+                                        "xml" -> 0
+                                        "stb" -> 1
+                                        "anm2" -> 2
+                                        "png" -> 3
+                                        else -> 4
+                                    }
+                                }
+                            )
+                        )
+                        .forEach { child ->
+                            val childName = child.name.orEmpty()
+                            val childPath = if (current.relativePath.isEmpty()) childName else "${current.relativePath}/$childName"
+                            queue.add(Node(child, current.depth + 1, childPath))
+                        }
                 } else if (listChildren(current.file).isNotEmpty()) {
                     truncated = true
                 }
