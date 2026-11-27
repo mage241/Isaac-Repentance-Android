@@ -72,8 +72,8 @@ class IsaacResourceLoader(context: Context) {
     private val appContext = context.applicationContext
     private data class Node(val file: DocumentFile, val depth: Int, val relativePath: String)
     private companion object {
-        const val MAX_RETAINED_ROOM_TEMPLATES = 20_000
-        const val MAX_RETAINED_XML_RECORDS = 250_000
+        const val MAX_RETAINED_ROOM_TEMPLATES = 2_000
+        const val MAX_RETAINED_XML_RECORDS = 25_000
         val CONFIG_XML_FILES = setOf(
             "items.xml", "players.xml", "stages.xml", "challenges.xml", "achievements.xml",
             "itempools.xml", "pocketitems.xml", "wisps.xml", "costumes2.xml", "curses.xml",
@@ -85,7 +85,7 @@ class IsaacResourceLoader(context: Context) {
         )
     }
 
-    fun load(treeUri: Uri, maxFiles: Int = 30_000, maxDepth: Int = 12): IsaacResourceCatalog {
+    fun load(treeUri: Uri, maxFiles: Int = 1_500, maxDepth: Int = 8): IsaacResourceCatalog {
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: throw IllegalArgumentException("Selected game folder is no longer accessible")
         val resources = findResourcesDirectory(selected, maxFiles, maxDepth)
@@ -164,7 +164,7 @@ class IsaacResourceLoader(context: Context) {
                     val normalizedPath = current.relativePath.replace('\\', '/').lowercase()
                     val isCorePlayerAnimation = normalizedPath == "gfx/001.000_player.anm2" ||
                         normalizedPath == "gfx/001.001_player2.anm2"
-                    if (anm2Documents.size < 32 || isCorePlayerAnimation) {
+                    if (anm2Documents.size < 8 || isCorePlayerAnimation) {
                         runCatching {
                             val input = appContext.contentResolver.openInputStream(current.file.uri)
                                 ?: throw IllegalStateException("Cannot open ${current.file.name}")
@@ -178,6 +178,10 @@ class IsaacResourceLoader(context: Context) {
                 }
                 "stb" -> {
                     roomFiles++
+                    if (roomFiles > 100) {
+                        truncated = true
+                        continue
+                    }
                     runCatching {
                         val input = appContext.contentResolver.openInputStream(current.file.uri)
                             ?: throw IllegalStateException("Cannot open " + current.file.name)
@@ -200,7 +204,7 @@ class IsaacResourceLoader(context: Context) {
         }
 
         if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
-        if (anm2Files > 32) warnings.add("Detailed animation metadata was limited to 32 general ANM2 files plus core player animations")
+        if (anm2Files > 8) warnings.add("Detailed animation metadata was limited to 8 general ANM2 files plus core player animations")
         if (roomTemplates > roomLibrary.size) warnings.add("Room library retention capped at $MAX_RETAINED_ROOM_TEMPLATES templates to bound memory use")
         return IsaacResourceCatalog(
             entities, anm2Files, animationClips, roomFiles, roomFilesParsed,
