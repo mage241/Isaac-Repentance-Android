@@ -85,10 +85,10 @@ class IsaacResourceLoader(context: Context) {
         )
     }
 
-    fun load(treeUri: Uri, maxFiles: Int = 1_500, maxDepth: Int = 8): IsaacResourceCatalog {
+    fun load(treeUri: Uri, maxFiles: Int = 1_500, maxDepth: Int = 8, onProgress: (String, Int) -> Unit = { _, _ -> }): IsaacResourceCatalog {
         val selected = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: throw IllegalArgumentException("Selected game folder is no longer accessible")
-        val resources = findResourcesDirectory(selected, maxFiles, maxDepth)
+        val resources = findResourcesDirectory(selected, maxFiles, maxDepth) { count -> onProgress("Locating resources folder…", count) }
             ?: throw IllegalArgumentException("Could not find a resources folder")
         val queue = ArrayDeque<Node>()
         queue.add(Node(resources, 0, ""))
@@ -116,6 +116,7 @@ class IsaacResourceLoader(context: Context) {
             }
             val current = queue.removeFirst()
             visited++
+            if (visited == 1 || visited % 10 == 0) onProgress("Parsing resource files…", visited)
             if (current.file.isDirectory) {
                 if (current.depth < maxDepth) {
                     listChildren(current.file).forEach { child ->
@@ -203,6 +204,7 @@ class IsaacResourceLoader(context: Context) {
             }
         }
 
+        onProgress("Finishing metadata catalog…", visited)
         if (entities.isEmpty()) warnings.add("No entity definitions were parsed from entities2.xml")
         if (anm2Files > 8) warnings.add("Detailed animation metadata was limited to 8 general ANM2 files plus core player animations")
         if (roomTemplates > roomLibrary.size) warnings.add("Room library retention capped at $MAX_RETAINED_ROOM_TEMPLATES templates to bound memory use")
@@ -216,7 +218,7 @@ class IsaacResourceLoader(context: Context) {
     private fun listChildren(folder: DocumentFile): List<DocumentFile> =
         runCatching { folder.listFiles().toList() }.getOrDefault(emptyList())
 
-    private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int): DocumentFile? {
+    private fun findResourcesDirectory(root: DocumentFile, maxFiles: Int, maxDepth: Int, onProgress: (Int) -> Unit): DocumentFile? {
         // Repentance and Repentance+ installations can be selected at different
         // directory levels. Never accept an unrelated folder merely because it
         // happens to be named "resources": require the shared game-data layout.
@@ -233,6 +235,7 @@ class IsaacResourceLoader(context: Context) {
         while (queue.isNotEmpty() && visited < maxFiles) {
             val current = queue.removeFirst()
             visited++
+            if (visited == 1 || visited % 10 == 0) onProgress(visited)
             if (!current.file.isDirectory) continue
             if (isGameResources(current.file)) return current.file
             if (current.depth < maxDepth) {
