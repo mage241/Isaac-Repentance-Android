@@ -30,7 +30,8 @@ class PrototypeGameActivity : Activity() {
         val view = PrototypeRoomView(this)
         roomView = view
         setContentView(view)
-        // Use the separately selected classic asset folder first; the original game folder is only a fallback.\n        val gameTree = GameInstallManager(this).getAssetsFolder() ?: GameInstallManager(this).getGameFolder()
+        // Use the separately selected classic asset folder first; the original game folder is only a fallback.
+        val gameTree = GameInstallManager(this).getAssetsFolder() ?: GameInstallManager(this).getGameFolder()
         if (gameTree != null) {
             Thread {
                 val playerResult = runCatching { Anm2CanvasRenderer.load(this, gameTree) }
