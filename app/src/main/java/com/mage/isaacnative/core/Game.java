@@ -65,9 +65,9 @@ public final class Game implements Serializable {
     static final class PTear implements Serializable {
         float x, y, vx, vy, h; int age, life; boolean enemy, pop; float dmg; transient Anm2Instance a;
     }
-    public static final class Pickup implements Serializable { public int type; public float x, y; boolean taken; transient transient Anm2Instance a; }
+    public static final class Pickup implements Serializable { public int type; public float x, y; boolean taken; transient Anm2Instance a; }
     static final class BombE implements Serializable { float x, y; int fuse = 52; transient Anm2Instance a; }
-    static final class Fx implements Serializable { float x, y, sx = 1; Anm2Instance a; }
+    static final class Fx implements Serializable { float x, y, sx = 1; transient Anm2Instance a; }
     public static final class Door implements Serializable {
         public int dir, kind; public boolean open, locked; transient Anm2Instance a; int openTimer;
     }

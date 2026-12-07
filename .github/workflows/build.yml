@@ -2,7 +2,7 @@ name: Build IsaacNative debug APK
 
 on:
   push:
-    branches: ["main", "Tboi-port-test"]
+    branches: ["main", "Tboi-port-test", "feature/isaac-style-save-slots"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
