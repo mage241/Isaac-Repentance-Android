@@ -4,15 +4,17 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.io.Serializable;
 
 /** One floor: a small grid of rooms connected by doors. Pure data + generation. */
-public final class Floor {
+public final class Floor implements Serializable {
+    private static final long serialVersionUID = 1L;
     public static final int N = 9;
     public static final int START = 0, NORMAL = 1, TREASURE = 2, BOSS = 3;
     public static final int[] DX = {0, 1, 0, -1};   // 0 up, 1 right, 2 down, 3 left
     public static final int[] DY = {-1, 0, 1, 0};
 
-    public static final class Room {
+    public static final class Room implements Serializable {
         public int gx, gy, type;
         public boolean visited, seen, cleared, built, unlocked;
         public final boolean[][] rock = new boolean[13][7];
