@@ -99,24 +99,27 @@ jobs:
           from pathlib import Path
           p = Path("app/src/main/java/com/mage/isaacnative/MenuView.java")
           s = p.read_text()
-          s = s.replace("import com.mage.isaacnative.core.Gfx;\n",
-                        "import com.mage.isaacnative.core.Gfx;\nimport com.mage.isaacnative.core.Anm2;\nimport com.mage.isaacnative.core.Anm2Instance;\n", 1)
-          s = s.replace("    private final AndroidGfx gfx;\n",
-                        "    private final AndroidGfx gfx;\n    private final AssetStore assets;\n", 1)
-          s = s.replace("        this.gfx = new AndroidGfx(new AssetStore(c));\n",
-                        "        this.assets = new AssetStore(c);\n        this.gfx = new AndroidGfx(assets);\n", 1)
-          old_ctor = '''        private final SaveManager.Progress[] profiles = new SaveManager.Progress[SaveManager.SLOTS];
-          private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
-          private final Btn back = new Btn("BACK", 190, 235, 100, 22);
-          FileSelectScreen() {
-              for (int i = 0; i < SaveManager.SLOTS; i++) {'''
-          new_ctor = '''        private final SaveManager.Progress[] profiles = new SaveManager.Progress[SaveManager.SLOTS];
-          private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
-          private final Anm2Instance[] drawings = new Anm2Instance[SaveManager.SLOTS];
-          private final Btn back = new Btn("BACK", 190, 235, 100, 22);
-          FileSelectScreen() {
-              // This is the game's dedicated save-slot doodle animation. The static 01_basement
-              // completion illustration is NOT a slot thumbnail and must never be stretched here.
+          s = s.replace(
+              "import com.mage.isaacnative.core.Gfx;\n",
+              "import com.mage.isaacnative.core.Gfx;\nimport com.mage.isaacnative.core.Anm2;\nimport com.mage.isaacnative.core.Anm2Instance;\n",
+              1)
+          s = s.replace(
+              "    private final AndroidGfx gfx;\n",
+              "    private final AndroidGfx gfx;\n    private final AssetStore assets;\n",
+              1)
+          s = s.replace(
+              "        this.gfx = new AndroidGfx(new AssetStore(c));\n",
+              "        this.assets = new AssetStore(c);\n        this.gfx = new AndroidGfx(assets);\n",
+              1)
+          slot_decl = "        private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];\n"
+          if slot_decl not in s:
+              raise SystemExit("Save slot array declaration not found")
+          s = s.replace(slot_decl, slot_decl +
+              "        private final Anm2Instance[] drawings = new Anm2Instance[SaveManager.SLOTS];\n", 1)
+          ctor = "        FileSelectScreen() {\n            for (int i = 0; i < SaveManager.SLOTS; i++) {"
+          ctor_new = """        FileSelectScreen() {
+              // Use the dedicated save-slot doodle animation; 01_basement.png is a completion
+              // illustration, not the artwork used to represent a save slot.
               try {
                   Anm2 drawingAnm = assets.anm2("ui/main menu/saveselectmenu_drawing.anm2");
                   for (int i = 0; i < drawings.length; i++) {
@@ -124,28 +127,25 @@ jobs:
                       drawings[i].playFirst();
                   }
               } catch (Exception ignored) {
-                  // Keep the screen readable if an older/incomplete asset ZIP lacks this optional animation.
+                  // If this optional asset is absent, leave the drawing area empty rather than
+                  // stretching an unrelated completion image into a fake slot thumbnail.
               }
-              for (int i = 0; i < SaveManager.SLOTS; i++) {'''
-          if old_ctor not in s:
-              raise SystemExit("Save-screen constructor patch target not found")
-          s = s.replace(old_ctor, new_ctor, 1)
-          old_draw = '''                gfx.drawImageFit("ui/main menu/savedrawings/01_basement.png", 48, y - 16, 48, 42);
-                UiKit.text(g, "FILE " + (i + 1), 108, y, 2.3f, UiKit.INK);'''
-          new_draw = '''                if (drawings[i] != null) {
-                    drawings[i].update(0.5333f); // 30 fps animation clock at a 60 Hz menu loop
+              for (int i = 0; i < SaveManager.SLOTS; i++) {"""
+          if ctor not in s:
+              raise SystemExit("Save screen constructor anchor not found")
+          s = s.replace(ctor, ctor_new, 1)
+          old_draw = '                gfx.drawImageFit("ui/main menu/savedrawings/01_basement.png", 48, y - 16, 48, 42);'
+          new_draw = """                if (drawings[i] != null) {
+                    drawings[i].update(0.5333f);
                     drawings[i].draw(g, 72, y - 1, 1f);
-                }
-                UiKit.text(g, "FILE " + (i + 1), 108, y, 2.3f, UiKit.INK);'''
+                }"""
           if old_draw not in s:
-              raise SystemExit("Save-screen drawing patch target not found")
+              raise SystemExit("Old static save illustration call not found")
           s = s.replace(old_draw, new_draw, 1)
           p.write_text(s)
-          if 'savedrawings/01_basement.png' in s:
-              raise SystemExit("Old incorrect static save drawing is still referenced")
-          if 'saveselectmenu_drawing.anm2' not in s:
-              raise SystemExit("Dedicated save drawing animation was not wired")
-          print("Save slots now use saveselectmenu_drawing.anm2; removed the incorrect static completion image.")
+          if "savedrawings/01_basement.png" in s or "saveselectmenu_drawing.anm2" not in s:
+              raise SystemExit("Save slot drawing verification failed")
+          print("Save-slot renderer now loads saveselectmenu_drawing.anm2.")
           PY
 
       - name: Upload unpacked source for inspection
