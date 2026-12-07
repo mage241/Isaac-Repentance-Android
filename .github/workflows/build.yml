@@ -33,10 +33,23 @@ jobs:
         if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         shell: bash
         run: |
-          if [ -f IsaacNative-save-system-update.zip ]; then
+          ZIP=""
+          if [ -f IsaacNative-save-system-update-1.zip ]; then
+            ZIP="IsaacNative-save-system-update-1.zip"
+          elif [ -f IsaacNative-save-system-update.zip ]; then
+            ZIP="IsaacNative-save-system-update.zip"
+          fi
+          if [ -n "$ZIP" ]; then
+            echo "Applying source archive: $ZIP"
+            unzip -l "$ZIP"
             mkdir -p /tmp/isaac-source
-            unzip -q IsaacNative-save-system-update.zip -d /tmp/isaac-source
+            unzip -q "$ZIP" -d /tmp/isaac-source
             cp -a /tmp/isaac-source/. .
+            test -f app/src/main/java/com/mage/isaacnative/MainActivity.java
+            echo "Applied source archive successfully."
+          else
+            echo "No source archive found."
+            exit 1
           fi
 
       - name: Set up Java 17
