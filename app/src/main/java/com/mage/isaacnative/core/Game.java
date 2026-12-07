@@ -6,13 +6,15 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.io.Serializable;
 
 /**
  * Playable roguelike core: floors of connected rooms, enemies, a boss, items, bombs, hearts.
  * All coordinates are "room pixels" (the room art is 468 x 312). Simulation ticks at 30 Hz.
  * No Android classes in here, so it can be tested headless on a desktop JVM.
  */
-public final class Game {
+public final class Game implements Serializable {
+    private static final long serialVersionUID = 1L;
     public static final int ROOM_W = 468, ROOM_H = 312;
     public static final float FLOOR_X0 = 52, FLOOR_Y0 = 50, FLOOR_X1 = 416, FLOOR_Y1 = 262;
     public static final int GX = 13, GY = 7;
@@ -54,25 +56,25 @@ public final class Game {
     static final String[] ROMAN = {"I", "II"};
 
     // ---- entities --------------------------------------------------------------------------
-    public static final class Enemy {
+    public static final class Enemy implements Serializable {
         public int type; public float x, y, vx, vy, hp, maxHp, r;
         public boolean flying, invuln, hidden;
         public int t, state, hurt, cd, dir; public float tx, ty, faceX = 1;
-        Anm2Instance a, a2;
+        transient Anm2Instance a, a2;
     }
-    static final class PTear {
-        float x, y, vx, vy, h; int age, life; boolean enemy, pop; float dmg; Anm2Instance a;
+    static final class PTear implements Serializable {
+        float x, y, vx, vy, h; int age, life; boolean enemy, pop; float dmg; transient Anm2Instance a;
     }
-    public static final class Pickup { public int type; public float x, y; boolean taken; Anm2Instance a; }
-    static final class BombE { float x, y; int fuse = 52; Anm2Instance a; }
-    static final class Fx { float x, y, sx = 1; Anm2Instance a; }
-    public static final class Door {
-        public int dir, kind; public boolean open, locked; Anm2Instance a; int openTimer;
+    public static final class Pickup implements Serializable { public int type; public float x, y; boolean taken; transient Anm2Instance a; }
+    static final class BombE implements Serializable { float x, y; int fuse = 52; transient Anm2Instance a; }
+    static final class Fx implements Serializable { float x, y, sx = 1; transient Anm2Instance a; }
+    public static final class Door implements Serializable {
+        public int dir, kind; public boolean open, locked; transient Anm2Instance a; int openTimer;
     }
 
     // ---- state ---------------------------------------------------------------------------------
-    final Loader loader;
-    final Map<String, Anm2> cache = new HashMap<>();
+    transient Loader loader;
+    transient Map<String, Anm2> cache = new HashMap<>();
     final Random rnd;
 
     public volatile float moveX, moveY, aimX, aimY;
@@ -87,7 +89,7 @@ public final class Game {
     String msg1 = "", msg2 = "";
     final List<Integer> owned = new ArrayList<>();
 
-    Anm2Instance body, head;
+    transient Anm2Instance body, head;
     public Floor floor;
     public boolean pedestalAvailable() { return pedestal != null && !cur.pedestalTaken; }
     public boolean trapdoorOpen() { return trapdoorA != null; }
@@ -98,15 +100,71 @@ public final class Game {
     public final List<Pickup> pickups = new ArrayList<>();
     final List<BombE> bombList = new ArrayList<>();
     public final List<Door> doors = new ArrayList<>();
-    Anm2Instance pedestal, trapdoorA;
+    transient Anm2Instance pedestal, trapdoorA;
     public float pedX, pedY;
-    final Anm2Instance[] rockA = new Anm2Instance[1];
-    final Map<String, Anm2Instance> hudA = new HashMap<>();
+    transient Anm2Instance[] rockA = new Anm2Instance[1];
+    transient Map<String, Anm2Instance> hudA = new HashMap<>();
 
     public Game(Loader loader, long seed) {
         this.loader = loader;
+        this.cache = new HashMap<>();
         this.rnd = new Random(seed);
         restart();
+    }
+
+    /**
+     * Reattaches graphics after a save has been deserialized. Logical state (including
+     * java.util.Random's state, the floor graph and live entities) is kept in the save;
+     * renderer/asset objects are rebuilt from the user's imported resources.
+     */
+    public synchronized void rebind(Loader newLoader) {
+        this.loader = newLoader;
+        this.cache = new HashMap<>();
+        List<Enemy> savedEnemies = new ArrayList<>(enemies);
+        List<PTear> savedTears = new ArrayList<>(tears);
+        List<Fx> savedFx = new ArrayList<>(fxs);
+        List<Pickup> savedPickups = new ArrayList<>(pickups);
+        List<BombE> savedBombs = new ArrayList<>(bombList);
+
+        if (cur != null) enterRoom(cur, -1);
+
+        enemies.clear(); enemies.addAll(savedEnemies);
+        tears.clear(); tears.addAll(savedTears);
+        fxs.clear(); fxs.addAll(savedFx);
+        pickups.clear(); pickups.addAll(savedPickups);
+        bombList.clear(); bombList.addAll(savedBombs);
+
+        Anm2 player = A("001.000_player.anm2");
+        player.sheets.put(0, PLAYER_SHEET);
+        body = new Anm2Instance(player);
+        head = new Anm2Instance(player);
+        body.play(WALK[Math.max(0, Math.min(3, bodyDir))], true);
+        head.play(HEAD[Math.max(0, Math.min(3, headDir))], true);
+        body.paused = true;
+        head.paused = true;
+
+        for (Enemy e : enemies) {
+            switch (e.type) {
+                case FLY: e.a = inst("013.000_fly.anm2", "Fly"); break;
+                case GAPER: e.a = inst("010.001_gaper.anm2", "WalkHori"); e.a2 = inst("010.001_gaper.anm2", "Head"); break;
+                case POOTER: e.a = inst("014.000_pooter.anm2", e.state == 0 ? "Fly" : "Attack"); break;
+                case CLOTTY: e.a = inst("015.000_clotty.anm2", e.state == 0 ? "Idle" : e.state == 1 ? "Hop" : "Attack"); break;
+                default: e.a = inst("020.000_monstro.anm2", "Walk"); break;
+            }
+        }
+        for (PTear t : tears) {
+            t.a = inst(t.enemy ? "009.004_tear projectile.anm2" : "002.000_tear.anm2",
+                       t.enemy ? "RegularTear4" : "RegularTear4");
+        }
+        for (Pickup p : pickups) {
+            String f = p.type == P_HEART ? "005.011_heart.anm2" : p.type == P_HALF ? "005.012_heart (half).anm2"
+                     : p.type == P_COIN ? "005.021_penny.anm2" : p.type == P_BOMB ? "005.041_bomb.anm2" : "005.031_key.anm2";
+            p.a = inst(f, "Idle");
+        }
+        for (BombE b : bombList) b.a = inst("004.000_bomb.anm2", "Pulse");
+        for (Fx f : fxs) f.a = inst("1000.012_tear poof_small.anm2", "Poof");
+        rockA = new Anm2Instance[1];
+        hudA = new HashMap<>();
     }
 
     // ---- loading helpers ---------------------------------------------------------------------------
@@ -328,7 +386,7 @@ public final class Game {
         return y < 0 ? 2 : 0;
     }
 
-    public void update() {
+    public synchronized void update() {
         tick++;
         if (fade > 0) fade--;
         if (msgTimer > 0) msgTimer--;
@@ -679,7 +737,7 @@ public final class Game {
     }
 
     // ---- rendering ---------------------------------------------------------------------------------------------------------------------------------------------
-    public void render(Gfx g) {
+    public synchronized void render(Gfx g) {
         String bd = "backdrop/" + THEMES[theme()] + ".png";
         g.drawRegion(bd, 0, 0, QW, QH, new float[]{1, 0, 0, 1, 0, 0}, 0xFFFFFFFF);
         g.drawRegion(bd, 0, 0, QW, QH, new float[]{-1, 0, 0, 1, ROOM_W, 0}, 0xFFFFFFFF);

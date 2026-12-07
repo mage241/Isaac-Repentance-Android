@@ -12,7 +12,7 @@ The Binding of Isaac: Repentance. Personal testing only. No game files are inclu
 - Death screen, tap to retry
 - No sound/music (not available in the extraction)
 
-## Controls (landscape)
+## Save files\n- Three independent save slots, each with persistent profile data and a resumable in-progress run.\n- Runs are saved when the app is paused or the player returns to the title screen; Continue restores the saved room, floor, player, enemies, pickups, and run state.\n- Save files use this port's own format in app-private storage and are not compatible with the original PC game's `.dat` files.\n\n## Controls (landscape)
 - Left half of the screen: move stick. Right half: shoot stick (4 directions, like the original)
 - BOMB and ITEM buttons in the lower middle. Tap anywhere after dying to restart.
 
