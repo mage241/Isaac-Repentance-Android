@@ -105,11 +105,13 @@ jobs:
                         "    private final AndroidGfx gfx;\n    private final AssetStore assets;\n", 1)
           s = s.replace("        this.gfx = new AndroidGfx(new AssetStore(c));\n",
                         "        this.assets = new AssetStore(c);\n        this.gfx = new AndroidGfx(assets);\n", 1)
-          old_ctor = '''        private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
+          old_ctor = '''        private final SaveManager.Progress[] profiles = new SaveManager.Progress[SaveManager.SLOTS];
+          private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
           private final Btn back = new Btn("BACK", 190, 235, 100, 22);
           FileSelectScreen() {
               for (int i = 0; i < SaveManager.SLOTS; i++) {'''
-          new_ctor = '''        private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
+          new_ctor = '''        private final SaveManager.Progress[] profiles = new SaveManager.Progress[SaveManager.SLOTS];
+          private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
           private final Anm2Instance[] drawings = new Anm2Instance[SaveManager.SLOTS];
           private final Btn back = new Btn("BACK", 190, 235, 100, 22);
           FileSelectScreen() {
