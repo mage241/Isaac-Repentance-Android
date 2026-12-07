@@ -2,7 +2,7 @@ name: Build IsaacNative debug APK
 
 on:
   push:
-    branches: ["main", "Tboi-port-test"]
+    branches: ["main", "Tboi-port-test", "save-system-build"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -17,13 +17,37 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Check for uploaded save-system source ZIP
+        id: source-check
+        if: github.ref == 'refs/heads/save-system-build'
+        shell: bash
+        run: |
+          if [ -f IsaacNative-save-system-update.zip ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Waiting for IsaacNative-save-system-update.zip to be uploaded to this branch."
+          fi
+
+      - name: Apply uploaded source ZIP
+        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
+        shell: bash
+        run: |
+          if [ -f IsaacNative-save-system-update.zip ]; then
+            mkdir -p /tmp/isaac-source
+            unzip -q IsaacNative-save-system-update.zip -d /tmp/isaac-source
+            cp -a /tmp/isaac-source/. .
+          fi
+
       - name: Set up Java 17
+        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Install Android SDK packages
+        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         shell: bash
         run: |
           SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
@@ -35,14 +59,17 @@ jobs:
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Set up Gradle
+        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
       - name: Build debug APK
+        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
+        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: isaac-native-debug-apk
