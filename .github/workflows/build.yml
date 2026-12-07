@@ -52,6 +52,45 @@ jobs:
             exit 1
           fi
 
+      - name: Fix missing title logo and validate Repentance assets
+        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          menu = Path("app/src/main/java/com/mage/isaacnative/MenuView.java")
+          text = menu.read_text()
+          old = '            UiKit.titleBackground(g);\n            float pulse = 0.78f + 0.22f * (float)Math.sin(t * 3.2f);'
+          new = ('            UiKit.titleBackground(g);\n'
+                 '            // The Repentance title logo is a separate texture from the paper background.\n'
+                 '            gfx.drawImageFit("ui/main menu/logo.png", 116, 62, 248, 112);\n'
+                 '            float pulse = 0.78f + 0.22f * (float)Math.sin(t * 3.2f);')
+          if old not in text:
+              raise SystemExit("Title screen patch target not found; refusing to build unpatched UI.")
+          menu.write_text(text.replace(old, new, 1))
+
+          assets = Path("app/src/main/java/com/mage/isaacnative/AssetStore.java")
+          text = assets.read_text()
+          old = ('        File stagedGameMenu = new File(base, "gfx/ui/main menu/gamemenu.png");\n'
+                 '        File dlcGameMenu = new File(dlc, "gfx/ui/main menu/gamemenu.png");\n'
+                 '        if ((!stagedGfx.exists() && !dlcTitle.exists()) || (!stagedGameMenu.exists() && !dlcGameMenu.exists())) {')
+          new = ('        File stagedGameMenu = new File(base, "gfx/ui/main menu/gamemenu.png");\n'
+                 '        File dlcGameMenu = new File(dlc, "gfx/ui/main menu/gamemenu.png");\n'
+                 '        File stagedLogo = new File(base, "gfx/ui/main menu/logo.png");\n'
+                 '        File dlcLogo = new File(dlc, "gfx/ui/main menu/logo.png");\n'
+                 '        if ((!stagedGfx.exists() && !dlcTitle.exists()) || (!stagedGameMenu.exists() && !dlcGameMenu.exists())\n'
+                 '                || (!stagedLogo.exists() && !dlcLogo.exists())) {')
+          if old not in text:
+              raise SystemExit("Asset validation patch target not found; refusing to build unpatched importer.")
+          text = text.replace(old, new, 1)
+          old_error = '            throw new IOException("The ZIP is missing required titlemenu.png or gamemenu.png UI assets.");'
+          new_error = '            throw new IOException("The ZIP is missing required Repentance menu assets (titlemenu.png, gamemenu.png, or logo.png).");'
+          if old_error not in text:
+              raise SystemExit("Asset error-message patch target not found.")
+          assets.write_text(text.replace(old_error, new_error, 1))
+          print("Applied title-logo render and required-logo import validation.")
+          PY
+
       - name: Upload unpacked source for inspection
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
