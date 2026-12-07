@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+# never commit game files
+res/
+resources/
+*.zip

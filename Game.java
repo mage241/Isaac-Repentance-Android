@@ -1,0 +1,800 @@
+package com.mage.isaacnative.core;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Playable roguelike core: floors of connected rooms, enemies, a boss, items, bombs, hearts.
+ * All coordinates are "room pixels" (the room art is 468 x 312). Simulation ticks at 30 Hz.
+ * No Android classes in here, so it can be tested headless on a desktop JVM.
+ */
+public final class Game {
+    public static final int ROOM_W = 468, ROOM_H = 312;
+    public static final float FLOOR_X0 = 52, FLOOR_Y0 = 50, FLOOR_X1 = 416, FLOOR_Y1 = 262;
+    public static final int GX = 13, GY = 7;
+    public static final float CW = (FLOOR_X1 - FLOOR_X0) / GX, CH = (FLOOR_Y1 - FLOOR_Y0) / GY;
+    static final int QW = 234, QH = 156;
+    static final float MID_X = ROOM_W / 2f, MID_Y = (FLOOR_Y0 + FLOOR_Y1) / 2f;
+
+    /**
+     * In the extracted files characters/costumes/character_001_isaac.png (256x1024) does NOT match 001.000_player.anm2
+     * (grey placeholder head); the 512x512 sheets do, so the pink Isaac comes from character_001b_isaac.png.
+     */
+    public static final String PLAYER_SHEET = "characters/costumes/character_001b_isaac.png";
+
+    // enemy types
+    public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4;
+    // pickup types
+    public static final int P_HEART = 0, P_HALF = 1, P_COIN = 2, P_BOMB = 3, P_KEY = 4;
+
+    // ---- items ---------------------------------------------------------------------------
+    // id, file, name, text
+    static final String[][] ITEMS = {
+        {"1", "collectibles_001_thesadonion.png", "THE SAD ONION", "TEARS UP"},
+        {"2", "collectibles_002_theinnereye.png", "THE INNER EYE", "TRIPLE SHOT"},
+        {"4", "collectibles_004_cricketshead.png", "CRICKETS HEAD", "DAMAGE UP"},
+        {"6", "collectibles_006_numberone.png", "NUMBER ONE", "TEARS UP"},
+        {"7", "collectibles_007_bloodofthemartyr.png", "BLOOD OF THE MARTYR", "DAMAGE UP"},
+        {"12", "collectibles_012_magicmushroom.png", "MAGIC MUSHROOM", "ALL STATS UP"},
+        {"14", "collectibles_014_roidrage.png", "ROID RAGE", "SPEED UP"},
+        {"22", "collectibles_022_lunch.png", "LUNCH", "HP UP"},
+        {"23", "collectibles_023_dinner.png", "DINNER", "HP UP"},
+        {"25", "collectibles_025_breakfast.png", "BREAKFAST", "HP UP"},
+        {"32", "collectibles_032_wirecoathanger.png", "WIRE COAT HANGER", "TEARS UP"},
+        {"51", "collectibles_051_pentagram.png", "PENTAGRAM", "DAMAGE UP"},
+        {"45", "collectibles_045_yumheart.png", "YUM HEART", "ACTIVE ITEM"},
+    };
+    static final String[] THEMES = {"01_basement", "02_cellar", "03_caves", "04_catacombs"};
+    static final String[] ROCKSHEET = {"rocks_basement", "rocks_cellar", "rocks_caves", "rocks_catacombs"};
+    static final String[] THEME_NAMES = {"BASEMENT", "CELLAR", "CAVES", "CATACOMBS"};
+    static final String[] ROMAN = {"I", "II"};
+
+    // ---- entities --------------------------------------------------------------------------
+    public static final class Enemy {
+        public int type; public float x, y, vx, vy, hp, maxHp, r;
+        public boolean flying, invuln, hidden;
+        public int t, state, hurt, cd, dir; public float tx, ty, faceX = 1;
+        Anm2Instance a, a2;
+    }
+    static final class PTear {
+        float x, y, vx, vy, h; int age, life; boolean enemy, pop; float dmg; Anm2Instance a;
+    }
+    public static final class Pickup { public int type; public float x, y; boolean taken; Anm2Instance a; }
+    static final class BombE { float x, y; int fuse = 52; Anm2Instance a; }
+    static final class Fx { float x, y, sx = 1; Anm2Instance a; }
+    public static final class Door {
+        public int dir, kind; public boolean open, locked; Anm2Instance a; int openTimer;
+    }
+
+    // ---- state ---------------------------------------------------------------------------------
+    final Loader loader;
+    final Map<String, Anm2> cache = new HashMap<>();
+    final Random rnd;
+
+    public volatile float moveX, moveY, aimX, aimY;
+    public volatile boolean bombPressed, itemPressed, tapPressed;
+
+    public float px = MID_X, py = MID_Y + 20, vx, vy;
+    public int hp = 6, maxHp = 6, bombs = 1, keys = 1, coins = 0;
+    public float dmg = 3.5f; float tearDelay = 10f, speed = 2.8f, tearSpeed = 6f; int tearLife = 30; boolean triple;
+    int bodyDir, headDir, fireCd, headShoot, eyeSide, invuln, activeItem = -1, charge, doorCd;
+    public int tick, floorNo, deadTimer, fade, msgTimer, kills, roomsCleared;
+    public boolean dead, godMode;
+    String msg1 = "", msg2 = "";
+    final List<Integer> owned = new ArrayList<>();
+
+    Anm2Instance body, head;
+    public Floor floor;
+    public boolean pedestalAvailable() { return pedestal != null && !cur.pedestalTaken; }
+    public boolean trapdoorOpen() { return trapdoorA != null; }
+    public Floor.Room cur;
+    public final List<Enemy> enemies = new ArrayList<>();
+    final List<PTear> tears = new ArrayList<>();
+    final List<Fx> fxs = new ArrayList<>();
+    public final List<Pickup> pickups = new ArrayList<>();
+    final List<BombE> bombList = new ArrayList<>();
+    public final List<Door> doors = new ArrayList<>();
+    Anm2Instance pedestal, trapdoorA;
+    public float pedX, pedY;
+    final Anm2Instance[] rockA = new Anm2Instance[1];
+    final Map<String, Anm2Instance> hudA = new HashMap<>();
+
+    public Game(Loader loader, long seed) {
+        this.loader = loader;
+        this.rnd = new Random(seed);
+        restart();
+    }
+
+    // ---- loading helpers ---------------------------------------------------------------------------
+    Anm2 A(String path) {
+        Anm2 a = cache.get(path);
+        if (a == null) {
+            try { a = loader.anm2(path); }
+            catch (Exception e) { throw new RuntimeException("Cannot load " + path + ": " + e, e); }
+            cache.put(path, a);
+        }
+        return a;
+    }
+    Anm2Instance inst(String path, String anim) {
+        Anm2Instance i = new Anm2Instance(A(path));
+        if (anim != null && i.has(anim)) i.play(anim, true); else i.playFirst();
+        return i;
+    }
+
+    // ---- run / floor setup ---------------------------------------------------------------------------------
+    public void restart() {
+        hp = maxHp = 6; bombs = 1; keys = 1; coins = 0; dmg = 3.5f; tearDelay = 10f; speed = 2.8f; tearSpeed = 6f;
+        tearLife = 30; triple = false; activeItem = -1; charge = 0; owned.clear();
+        dead = false; deadTimer = 0; invuln = 0; kills = 0; roomsCleared = 0; floorNo = 0;
+        Anm2 p = A("001.000_player.anm2");
+        p.sheets.put(0, PLAYER_SHEET);
+        body = new Anm2Instance(p); head = new Anm2Instance(p);
+        body.play("WalkDown", true); body.paused = true;
+        head.play("HeadDown", true); head.paused = true;
+        bodyDir = headDir = 0;
+        newFloor();
+    }
+
+    void newFloor() {
+        floor = Floor.generate(rnd, floorNo);
+        String nm = THEME_NAMES[Math.min(floorNo / 2, 3)] + " " + ROMAN[floorNo % 2];
+        cur = floor.start;
+        px = MID_X; py = MID_Y + 20; vx = vy = 0;
+        enterRoom(cur, -1);
+        say(nm, "");
+    }
+
+    void say(String a, String b) { msg1 = a; msg2 = b; msgTimer = 90; }
+
+    int theme() { return Math.min(floorNo / 2, 3); }
+
+    // ---- room building ----------------------------------------------------------------------------------------
+    boolean rockAt(int i, int j) { return i >= 0 && j >= 0 && i < GX && j < GY && cur.rock[i][j]; }
+    static float cellX(int i) { return FLOOR_X0 + (i + 0.5f) * CW; }
+    static float cellY(int j) { return FLOOR_Y0 + (j + 0.5f) * CH; }
+
+    void buildRoom(Floor.Room r) {
+        r.built = true;
+        if (r.type == Floor.START) { r.cleared = true; return; }
+        if (r.type == Floor.TREASURE) {
+            r.cleared = true; r.pedestalItem = randomItem();
+            return;
+        }
+        // rocks (never on the cross corridors so every door stays reachable)
+        int nr = r.type == Floor.BOSS ? 0 : rnd.nextInt(9);
+        for (int k = 0; k < nr; k++) {
+            int i = rnd.nextInt(GX), j = rnd.nextInt(GY);
+            if (i == 6 || j == 3) continue;
+            r.rock[i][j] = true; r.rockVar[i][j] = rnd.nextInt(3);
+            if (rnd.nextInt(3) == 0 && i + 1 < GX && i + 1 != 6) { r.rock[i + 1][j] = true; r.rockVar[i + 1][j] = rnd.nextInt(3); }
+        }
+        if (r.type == Floor.BOSS) {
+            r.spawns.add(new float[]{MONSTRO, MID_X, MID_Y - 30});
+            return;
+        }
+        int n = 2 + rnd.nextInt(2) + floorNo / 2;
+        for (int k = 0; k < n; k++) {
+            int[] pool = {FLY, FLY, GAPER, GAPER, POOTER, CLOTTY};
+            int t = pool[rnd.nextInt(pool.length)];
+            float x = 0, y = 0; int tries = 0;
+            do {
+                x = FLOOR_X0 + 30 + rnd.nextFloat() * (FLOOR_X1 - FLOOR_X0 - 60);
+                y = FLOOR_Y0 + 25 + rnd.nextFloat() * (FLOOR_Y1 - FLOOR_Y0 - 50);
+                tries++;
+            } while (tries < 40 && (rockCell(r, x, y) || Math.hypot(x - MID_X, y - MID_Y) < 70
+                     || nearDoor(r, x, y)));
+            r.spawns.add(new float[]{t, x, y});
+        }
+    }
+
+    boolean rockCell(Floor.Room r, float x, float y) {
+        int i = (int) ((x - FLOOR_X0) / CW), j = (int) ((y - FLOOR_Y0) / CH);
+        for (int a = i - 1; a <= i + 1; a++) for (int b = j - 1; b <= j + 1; b++)
+            if (a >= 0 && b >= 0 && a < GX && b < GY && r.rock[a][b]) return true;
+        return false;
+    }
+
+    boolean nearDoor(Floor.Room r, float x, float y) {
+        for (int d = 0; d < 4; d++) {
+            if (floor.neighbor(r, d) == null) continue;
+            float[] p = doorPos(d);
+            if (Math.hypot(x - p[0], y - p[1]) < 60) return true;
+        }
+        return false;
+    }
+
+    int randomItem() {
+        List<Integer> pool = new ArrayList<>();
+        for (int i = 0; i < ITEMS.length; i++) if (!owned.contains(Integer.parseInt(ITEMS[i][0]))) pool.add(Integer.parseInt(ITEMS[i][0]));
+        if (pool.isEmpty()) return 22;
+        return pool.get(rnd.nextInt(pool.size()));
+    }
+    static String[] itemInfo(int id) { for (String[] it : ITEMS) if (Integer.parseInt(it[0]) == id) return it; return ITEMS[0]; }
+
+    public static float[] doorPos(int d) {
+        switch (d) {
+            case 0: return new float[]{MID_X, 42};
+            case 1: return new float[]{426, MID_Y};
+            case 2: return new float[]{MID_X, 270};
+            default: return new float[]{42, MID_Y};
+        }
+    }
+    static final float[] DOOR_ROT = {0, 90, 180, 270};
+
+    void enterRoom(Floor.Room r, int fromDir) {
+        cur = r;
+        if (!r.built) buildRoom(r);
+        r.visited = true; r.seen = true;
+        for (int d = 0; d < 4; d++) { Floor.Room n = floor.neighbor(r, d); if (n != null) n.seen = true; }
+        if (r.type == Floor.TREASURE) r.unlocked = true;
+
+        enemies.clear(); tears.clear(); fxs.clear(); pickups.clear(); bombList.clear(); doors.clear();
+        for (float[] s : r.spawns) if (!r.cleared) spawnEnemy((int) s[0], s[1], s[2]);
+        for (float[] p : r.pickups) addPickup((int) p[0], p[1], p[2], false);
+        r.pickups.clear();
+
+        // doors
+        for (int d = 0; d < 4; d++) {
+            Floor.Room n = floor.neighbor(r, d);
+            if (n == null) continue;
+            Door dr = new Door(); dr.dir = d;
+            boolean treasureDoor = r.type == Floor.TREASURE || n.type == Floor.TREASURE;
+            boolean bossDoor = r.type == Floor.BOSS || n.type == Floor.BOSS;
+            dr.kind = treasureDoor ? 1 : bossDoor ? 2 : 0;
+            String file = dr.kind == 1 ? "grid/door_02_treasureroomdoor.anm2"
+                        : dr.kind == 2 ? "grid/door_10_bossroomdoor.anm2" : "grid/door_01_normaldoor.anm2";
+            dr.a = inst(file, "Closed");
+            Floor.Room tr = floor.treasure;
+            dr.locked = dr.kind == 1 && !tr.unlocked;
+            dr.open = r.cleared && !dr.locked;
+            dr.a.play(dr.locked ? "KeyClosed" : dr.open ? "Opened" : "Closed", true);
+            doors.add(dr);
+        }
+
+        // pedestal / trapdoor
+        pedestal = null; trapdoorA = null;
+        if (r.pedestalItem >= 0) {
+            pedX = MID_X; pedY = MID_Y;
+            pedestal = inst("005.100_collectible.anm2", r.pedestalTaken ? "Empty" : "Idle");
+            String[] it = itemInfo(r.pedestalItem);
+            pedestal.sheetOverride[1] = "items/collectibles/" + it[1];
+        }
+        if (r.trapdoor) trapdoorA = inst("grid/door_11_trapdoor.anm2", "Opened");
+
+        // player entry position
+        if (fromDir >= 0) {
+            int opp = (fromDir + 2) % 4;
+            switch (opp) {
+                case 0: px = MID_X; py = FLOOR_Y0 + 18; break;
+                case 1: px = FLOOR_X1 - 18; py = MID_Y; break;
+                case 2: px = MID_X; py = FLOOR_Y1 - 12; break;
+                default: px = FLOOR_X0 + 18; py = MID_Y; break;
+            }
+            vx = vy = 0;
+        }
+        fade = 8; doorCd = 15;
+    }
+
+    void spawnEnemy(int type, float x, float y) {
+        Enemy e = new Enemy();
+        e.type = type; e.x = x; e.y = y;
+        float scale = 1f + 0.3f * floorNo;
+        switch (type) {
+            case FLY: e.hp = 4; e.r = 7; e.flying = true; e.a = inst("013.000_fly.anm2", "Fly"); break;
+            case GAPER: e.hp = 14; e.r = 9; e.a = inst("010.001_gaper.anm2", "WalkHori"); e.a2 = inst("010.001_gaper.anm2", "Head"); break;
+            case POOTER: e.hp = 8; e.r = 8; e.flying = true; e.a = inst("014.000_pooter.anm2", "Fly"); e.cd = 40 + rnd.nextInt(60); break;
+            case CLOTTY: e.hp = 12; e.r = 10; e.a = inst("015.000_clotty.anm2", "Idle"); e.cd = 20 + rnd.nextInt(30); break;
+            default: e.hp = 220; e.r = 26; e.a = inst("020.000_monstro.anm2", "Walk"); e.cd = 60; break;
+        }
+        e.hp *= scale; e.maxHp = e.hp;
+        e.tx = x; e.ty = y;
+        enemies.add(e);
+    }
+
+    void addPickup(int type, float x, float y, boolean fx) {
+        Pickup p = new Pickup(); p.type = type; p.x = x; p.y = y;
+        String f = type == P_HEART ? "005.011_heart.anm2" : type == P_HALF ? "005.012_heart (half).anm2"
+                 : type == P_COIN ? "005.021_penny.anm2" : type == P_BOMB ? "005.041_bomb.anm2" : "005.031_key.anm2";
+        p.a = inst(f, "Idle");
+        pickups.add(p);
+    }
+
+    // ---- collision ----------------------------------------------------------------------------------------------------------
+    boolean blocked(float x, float y, float r) {
+        int i0 = (int) ((x - r - FLOOR_X0) / CW), i1 = (int) ((x + r - FLOOR_X0) / CW);
+        int j0 = (int) ((y - r - FLOOR_Y0) / CH), j1 = (int) ((y + r - FLOOR_Y0) / CH);
+        for (int i = Math.max(0, i0); i <= Math.min(GX - 1, i1); i++)
+            for (int j = Math.max(0, j0); j <= Math.min(GY - 1, j1); j++) {
+                if (!cur.rock[i][j]) continue;
+                float cx = cellX(i), cy = cellY(j);
+                float nx = Math.max(cx - CW / 2 + 2, Math.min(x, cx + CW / 2 - 2));
+                float ny = Math.max(cy - CH / 2 + 2, Math.min(y, cy + CH / 2 - 2));
+                if ((x - nx) * (x - nx) + (y - ny) * (y - ny) < r * r) return true;
+            }
+        return false;
+    }
+
+    // ---- update -----------------------------------------------------------------------------------------------------------------
+    static final String[] WALK = {"WalkDown", "WalkLeft", "WalkUp", "WalkRight"};
+    static final String[] HEAD = {"HeadDown", "HeadLeft", "HeadUp", "HeadRight"};
+
+    static int dirOf(float x, float y, int fallback) {
+        if (Math.abs(x) < 0.01f && Math.abs(y) < 0.01f) return fallback;
+        if (Math.abs(x) > Math.abs(y)) return x < 0 ? 1 : 3;
+        return y < 0 ? 2 : 0;
+    }
+
+    public void update() {
+        tick++;
+        if (fade > 0) fade--;
+        if (msgTimer > 0) msgTimer--;
+        if (dead) {
+            deadTimer++;
+            body.update(1f);
+            if (tapPressed && deadTimer > 60) restart();
+            tapPressed = false; bombPressed = itemPressed = false;
+            return;
+        }
+        if (invuln > 0) invuln--;
+        if (doorCd > 0) doorCd--;
+
+        if (bombPressed && bombs > 0) { bombs--; BombE b = new BombE(); b.x = px; b.y = py + 2; b.a = inst("004.000_bomb.anm2", "Pulse"); bombList.add(b); }
+        if (itemPressed && activeItem == 45 && charge >= 4) { charge = 0; hp = Math.min(maxHp, hp + 2); Fx f = new Fx(); f.x = px; f.y = py - 10; f.a = inst("1000.016_poof02.anm2", "Poof"); fxs.add(f); }
+        bombPressed = itemPressed = false; tapPressed = false;
+
+        updatePlayer();
+        updateShooting();
+        updateTears();
+        updateEnemies();
+        updateBombs();
+        updatePickups();
+        updateDoors();
+        updateFx();
+        checkClear();
+        checkDoorsAndExit();
+    }
+
+    void updatePlayer() {
+        float mag = (float) Math.hypot(moveX, moveY);
+        float tx = 0, ty = 0;
+        if (mag > 0.15f) { float k = Math.min(1f, mag) / mag; tx = moveX * k * speed; ty = moveY * k * speed; }
+        vx += (tx - vx) * 0.4f; vy += (ty - vy) * 0.4f;
+        float nx = px + vx; if (!blocked(nx, py, 8)) px = nx; else vx = 0;
+        float ny = py + vy; if (!blocked(px, ny, 8)) py = ny; else vy = 0;
+        px = Math.max(FLOOR_X0 + 12, Math.min(FLOOR_X1 - 12, px));
+        py = Math.max(FLOOR_Y0 + 8, Math.min(FLOOR_Y1 - 4, py));
+
+        boolean moving = Math.hypot(vx, vy) > 0.3f;
+        boolean aiming = Math.hypot(aimX, aimY) > 0.3f;
+        if (moving) bodyDir = dirOf(vx, vy, bodyDir);
+        if (aiming) headDir = dirOf(aimX, aimY, headDir); else if (moving) headDir = dirOf(vx, vy, headDir);
+        body.play(WALK[bodyDir], false);
+        if (moving) { body.paused = false; body.update(1f); } else { body.paused = true; body.setFrame(0); }
+        head.play(HEAD[headDir], false);
+        head.setFrame(headShoot > 0 ? 2f : 0f);
+        if (headShoot > 0) headShoot--;
+    }
+
+    void updateShooting() {
+        if (fireCd > 0) fireCd--;
+        if (Math.hypot(aimX, aimY) > 0.3f && fireCd == 0) {
+            int d = dirOf(aimX, aimY, headDir);
+            float dx = d == 1 ? -1 : d == 3 ? 1 : 0, dy = d == 2 ? -1 : d == 0 ? 1 : 0;
+            int shots = triple ? 3 : 1;
+            for (int s = 0; s < shots; s++) {
+                float ang = (s - (shots - 1) / 2f) * 0.22f;
+                float ca = (float) Math.cos(ang), sa = (float) Math.sin(ang);
+                float ddx = dx * ca - dy * sa, ddy = dx * sa + dy * ca;
+                PTear t = new PTear();
+                float side = (eyeSide % 2 == 0 ? -1 : 1) * 5f;
+                t.x = px + dx * 6 + (dx == 0 ? side : 0); t.y = py - 16 + dy * 4 + (dy == 0 ? side : 0);
+                t.vx = ddx * tearSpeed + vx * 0.5f; t.vy = ddy * tearSpeed + vy * 0.5f;
+                t.life = tearLife; t.dmg = dmg; t.enemy = false;
+                int variant = Math.max(1, Math.min(13, 3 + Math.round(dmg / 1.5f)));
+                t.a = inst("002.000_tear.anm2", "RegularTear" + variant); t.a.paused = true;
+                tears.add(t);
+            }
+            eyeSide++;
+            fireCd = Math.max(3, Math.round(tearDelay)); headShoot = 5;
+        }
+    }
+
+    void popTear(PTear t) {
+        Fx f = new Fx(); f.x = t.x; f.y = t.y; f.a = inst("1000.012_tear poof_small.anm2", "Poof"); fxs.add(f);
+    }
+
+    void updateTears() {
+        for (Iterator<PTear> it = tears.iterator(); it.hasNext(); ) {
+            PTear t = it.next();
+            t.x += t.vx; t.y += t.vy; t.age++;
+            if (!t.enemy && t.age > t.life - 8) { t.vx *= 0.9f; t.vy *= 0.9f; t.y += 0.8f * (t.age - (t.life - 8)); }
+            boolean wall = t.x < FLOOR_X0 || t.x > FLOOR_X1 || t.y < FLOOR_Y0 + 6 || t.y > FLOOR_Y1 + 4 || blocked(t.x, t.y + (t.enemy ? 0 : 8), 2);
+            if (t.enemy) {
+                t.a.update(1f);
+                if (Math.hypot(t.x - px, t.y - (py - 8)) < 11 && invuln == 0 && !dead) { hurtPlayer(2); popTear(t); it.remove(); continue; }
+            } else {
+                boolean hit = false;
+                for (Enemy e : enemies) {
+                    if (e.hidden) continue;
+                    if (Math.hypot(t.x - e.x, (t.y + 12) - e.y) < e.r + 5) {
+                        if (!e.invuln) damageEnemy(e, t.dmg);
+                        hit = true; break;
+                    }
+                }
+                if (hit) { popTear(t); it.remove(); continue; }
+            }
+            if (wall || t.age >= t.life + (t.enemy ? 60 : 0)) { popTear(t); it.remove(); }
+        }
+    }
+
+    void damageEnemy(Enemy e, float d) { e.hp -= d; e.hurt = 3; }
+
+    void hurtPlayer(int half) {
+        if (invuln > 0 || dead || godMode) return;
+        hp -= half; invuln = 60;
+        if (hp <= 0) { hp = 0; dead = true; deadTimer = 0; body.play("Death", true); body.paused = false; }
+    }
+
+    PTear enemyTear(float x, float y, float dx, float dy, float speed) {
+        float m = (float) Math.hypot(dx, dy); if (m < 1e-3) { dx = 0; dy = 1; m = 1; }
+        PTear t = new PTear(); t.x = x; t.y = y; t.vx = dx / m * speed; t.vy = dy / m * speed;
+        t.enemy = true; t.life = 90; t.a = inst("009.004_tear projectile.anm2", "RegularTear4");
+        tears.add(t); return t;
+    }
+
+    boolean moveGround(Enemy e, float dx, float dy) {
+        boolean moved = false;
+        float nx = e.x + dx; if (!blocked(nx, e.y, e.r * 0.7f)) { e.x = nx; moved |= Math.abs(dx) > 0.01f; }
+        float ny = e.y + dy; if (!blocked(e.x, ny, e.r * 0.7f)) { e.y = ny; moved |= Math.abs(dy) > 0.01f; }
+        return moved;
+    }
+
+    void updateEnemies() {
+        for (Iterator<Enemy> it = enemies.iterator(); it.hasNext(); ) {
+            Enemy e = it.next();
+            e.t++; if (e.hurt > 0) e.hurt--;
+            float dx = px - e.x, dy = (py - 6) - e.y; float dist = (float) Math.max(1, Math.hypot(dx, dy));
+            switch (e.type) {
+                case FLY: {
+                    e.vx = e.vx * 0.92f + dx / dist * 0.28f + (rnd.nextFloat() - 0.5f) * 0.25f;
+                    e.vy = e.vy * 0.92f + dy / dist * 0.28f + (rnd.nextFloat() - 0.5f) * 0.25f;
+                    float m = (float) Math.hypot(e.vx, e.vy); if (m > 1.5f) { e.vx *= 1.5f / m; e.vy *= 1.5f / m; }
+                    e.x += e.vx; e.y += e.vy; e.a.update(1f); break;
+                }
+                case GAPER: {
+                    if (e.cd > 0) { e.cd--; moveGround(e, e.tx, e.ty); }   // sidestepping around a rock
+                    else if (!moveGround(e, dx / dist * 1.0f, dy / dist * 1.0f)) {
+                        float sgn = rnd.nextBoolean() ? 1 : -1;
+                        if (Math.abs(dx) > Math.abs(dy)) { e.tx = 0; e.ty = sgn * 1.1f; } else { e.tx = sgn * 1.1f; e.ty = 0; }
+                        e.cd = 18;
+                    }
+                    String want = Math.abs(dx) > Math.abs(dy) ? "WalkHori" : "WalkVert";
+                    e.a.play(want, false); if (Math.abs(dx) > 2) e.faceX = dx < 0 ? -1 : 1; e.a.update(1f); e.a2.paused = true; break;
+                }
+                case POOTER: {
+                    if (e.t % 50 == 1) { e.tx = FLOOR_X0 + 30 + rnd.nextFloat() * (FLOOR_X1 - FLOOR_X0 - 60); e.ty = FLOOR_Y0 + 25 + rnd.nextFloat() * (FLOOR_Y1 - FLOOR_Y0 - 50); }
+                    float ax = e.tx - e.x, ay = e.ty - e.y, am = (float) Math.max(1, Math.hypot(ax, ay));
+                    e.x += ax / am * 0.7f; e.y += ay / am * 0.7f;
+                    if (e.state == 0) {
+                        e.a.play("Fly", false); e.a.update(1f);
+                        if (--e.cd <= 0) { e.state = 1; e.a.play("Attack", true); }
+                    } else {
+                        e.a.update(1f);
+                        if (e.a.time >= 6 && e.cd == 0) { e.cd = -1; enemyTear(e.x, e.y - 8, dx, dy, 2.6f); }
+                        if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(60); }
+                    }
+                    break;
+                }
+                case CLOTTY: {
+                    if (e.state == 0) {
+                        e.a.play("Idle", false); e.a.update(1f);
+                        if (--e.cd <= 0) {
+                            if (rnd.nextInt(10) < 6) { e.state = 1; e.a.play("Hop", true);
+                                float ang = (float) (Math.atan2(dy, dx) + (rnd.nextFloat() - 0.5f) * 2.2f); e.vx = (float) Math.cos(ang) * 1.3f; e.vy = (float) Math.sin(ang) * 1.3f; }
+                            else { e.state = 2; e.a.play("Attack", true); e.cd = 0; }
+                        }
+                    } else if (e.state == 1) {
+                        e.a.update(1f); moveGround(e, e.vx, e.vy);
+                        if (e.a.finished || e.a.time >= 19) { e.state = 0; e.cd = 30 + rnd.nextInt(30); }
+                    } else {
+                        e.a.update(1f);
+                        if (e.a.time >= 12 && e.cd == 0) { e.cd = 1;
+                            enemyTear(e.x, e.y - 8, 1, 0, 2.4f); enemyTear(e.x, e.y - 8, -1, 0, 2.4f);
+                            enemyTear(e.x, e.y - 8, 0, 1, 2.4f); enemyTear(e.x, e.y - 8, 0, -1, 2.4f); }
+                        if (e.a.finished) { e.state = 0; e.cd = 40 + rnd.nextInt(30); }
+                    }
+                    break;
+                }
+                default: updateMonstro(e, dx, dy, dist);
+            }
+            e.x = Math.max(FLOOR_X0 + 6, Math.min(FLOOR_X1 - 6, e.x));
+            e.y = Math.max(FLOOR_Y0 + 6, Math.min(FLOOR_Y1 - 2, e.y));
+
+            if (!e.hidden && !dead && Math.hypot(px - e.x, (py - 6) - e.y) < e.r + 7) {
+                hurtPlayer(2);
+                if (invuln == 60) { float m = (float) Math.max(1, Math.hypot(px - e.x, py - e.y)); vx += (px - e.x) / m * 4; vy += (py - e.y) / m * 4; }
+            }
+            if (e.hp <= 0) {
+                Fx f = new Fx(); f.x = e.x; f.y = e.y - 4; f.a = inst("1000.002_blood explosion.anm2", e.type == MONSTRO ? "Poof_Large1" : "Poof_Small");
+                f.sx = e.type == MONSTRO ? 1.6f : 1f; fxs.add(f);
+                kills++; it.remove();
+            }
+        }
+    }
+
+    void updateMonstro(Enemy e, float dx, float dy, float dist) {
+        switch (e.state) {
+            case 0: { // chase
+                e.a.play("Walk", false); e.a.update(1f); if (e.a.finished) e.a.play("Walk", true);
+                if (e.a.time >= 44) e.a.play("Walk", true);
+                moveGround(e, dx / dist * 0.8f, dy / dist * 0.8f);
+                if (Math.abs(dx) > 3) e.faceX = dx < 0 ? -1 : 1;
+                if (--e.cd <= 0) { if (rnd.nextBoolean()) { e.state = 1; e.a.play("JumpUp", true); } else { e.state = 4; e.a.play("Taunt", true); e.t = 0; } }
+                break;
+            }
+            case 1: e.a.update(1f); if (e.a.finished) { e.state = 2; e.hidden = true; e.invuln = true; e.t = 0; } break;
+            case 2: { // in the air: drift toward where the player stands
+                e.x += (px - e.x) * 0.12f; e.y += (py - e.y) * 0.12f;
+                if (e.t > 20) { e.hidden = false; e.state = 3; e.a.play("JumpDown", true); e.t = 0; }
+                break;
+            }
+            case 3: {
+                e.a.update(1f);
+                if (e.a.time >= 33 && e.cd != -7) {
+                    e.cd = -7; e.invuln = false;
+                    for (int k = 0; k < 10; k++) { double ang = k * Math.PI * 2 / 10; enemyTear(e.x, e.y - 6, (float) Math.cos(ang), (float) Math.sin(ang), 2.3f); }
+                    if (Math.hypot(px - e.x, py - e.y) < 34) hurtPlayer(2);
+                }
+                if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(50); e.invuln = false; }
+                break;
+            }
+            default: { // spit
+                e.a.update(1f);
+                if (e.a.time == 24 || e.a.time == 40) {
+                    for (int k = -2; k <= 2; k++) { double ang = Math.atan2(dy, dx) + k * 0.28; enemyTear(e.x, e.y - 8, (float) Math.cos(ang), (float) Math.sin(ang), 2.8f); }
+                }
+                if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(50); }
+            }
+        }
+    }
+
+    void updateBombs() {
+        for (Iterator<BombE> it = bombList.iterator(); it.hasNext(); ) {
+            BombE b = it.next();
+            b.a.update(1f); b.fuse--;
+            if (b.fuse > 0) continue;
+            Fx f = new Fx(); f.x = b.x; f.y = b.y; f.a = inst("1000.001_bomb explosion.anm2", "Explosion"); fxs.add(f);
+            for (Enemy e : enemies) if (!e.invuln && Math.hypot(e.x - b.x, e.y - b.y) < 62) damageEnemy(e, e.type == MONSTRO ? 40 : 60);
+            if (Math.hypot(px - b.x, py - b.y) < 46) hurtPlayer(2);
+            for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++)
+                if (cur.rock[i][j] && Math.hypot(cellX(i) - b.x, cellY(j) - b.y) < 56) cur.rock[i][j] = false;
+            it.remove();
+        }
+    }
+
+    void updatePickups() {
+        for (Iterator<Pickup> it = pickups.iterator(); it.hasNext(); ) {
+            Pickup p = it.next();
+            p.a.update(1f);
+            if (p.taken) { if (p.a.finished) it.remove(); continue; }
+            if (Math.hypot(px - p.x, py - p.y) < 14) {
+                boolean ok = true;
+                switch (p.type) {
+                    case P_HEART: if (hp >= maxHp) ok = false; else hp = Math.min(maxHp, hp + 2); break;
+                    case P_HALF: if (hp >= maxHp) ok = false; else hp = Math.min(maxHp, hp + 1); break;
+                    case P_COIN: coins++; break;
+                    case P_BOMB: bombs++; break;
+                    default: keys++;
+                }
+                if (ok) { p.taken = true; p.a.play("Collect", true); }
+            }
+        }
+        // pedestal
+        if (pedestal != null && !cur.pedestalTaken && Math.hypot(px - pedX, py - pedY) < 16) takeItem(cur.pedestalItem);
+        if (pedestal != null) pedestal.update(1f);
+        if (trapdoorA != null) {
+            trapdoorA.update(1f);
+            if (Math.hypot(px - MID_X, py - MID_Y) < 18) { floorNo++; newFloor(); }
+        }
+    }
+
+    void takeItem(int id) {
+        cur.pedestalTaken = true; pedestal.play("Empty", true); owned.add(id);
+        String[] it = itemInfo(id);
+        switch (id) {
+            case 1: tearDelay *= 0.75f; break;
+            case 2: triple = true; break;
+            case 4: dmg = dmg * 1.5f + 0.5f; break;
+            case 6: tearDelay *= 0.6f; tearLife = (int) (tearLife * 0.75f); break;
+            case 7: dmg += 1f; break;
+            case 12: maxHp += 2; hp += 2; dmg *= 1.3f; speed += 0.2f; break;
+            case 14: speed += 0.35f; tearLife += 6; break;
+            case 22: case 23: case 25: maxHp += 2; hp += 2; break;
+            case 32: tearDelay *= 0.8f; break;
+            case 51: dmg += 1f; break;
+            case 45: activeItem = 45; charge = 4; break;
+        }
+        say(it[2], it[3]);
+    }
+
+    void updateDoors() {
+        for (Door d : doors) {
+            d.a.update(1f);
+            if (d.a.finished) {
+                if (d.a.animName().equals("Open") || d.a.animName().equals("KeyOpen")) { d.a.play("Opened", true); }
+            }
+        }
+    }
+
+    void updateFx() {
+        for (Iterator<Fx> it = fxs.iterator(); it.hasNext(); ) { Fx f = it.next(); f.a.update(1f); if (f.a.finished) it.remove(); }
+    }
+
+    void checkClear() {
+        if (cur.cleared || !enemies.isEmpty()) return;
+        cur.cleared = true; roomsCleared++;
+        for (Door d : doors) if (!d.locked) { d.open = true; d.a.play("Open", true); }
+        if (activeItem >= 0 && charge < 4) charge++;
+        if (cur.type == Floor.BOSS) {
+            cur.trapdoor = true; trapdoorA = inst("grid/door_11_trapdoor.anm2", "Opened");
+            cur.pedestalItem = randomItem(); pedX = MID_X; pedY = MID_Y - 52;
+            pedestal = inst("005.100_collectible.anm2", "Idle");
+            pedestal.sheetOverride[1] = "items/collectibles/" + itemInfo(cur.pedestalItem)[1];
+            return;
+        }
+        int roll = rnd.nextInt(100);
+        if (roll < 45) {
+            int[] kinds = {P_HEART, P_HEART, P_HALF, P_COIN, P_COIN, P_BOMB, P_KEY};
+            int k = kinds[rnd.nextInt(kinds.length)];
+            if ((k == P_HEART || k == P_HALF) && hp >= maxHp) k = P_COIN;
+            addPickup(k, MID_X + (rnd.nextFloat() - 0.5f) * 40, MID_Y + (rnd.nextFloat() - 0.5f) * 30, true);
+        }
+    }
+
+    void checkDoorsAndExit() {
+        if (doorCd > 0) return;
+        for (Door d : doors) {
+            float[] p = doorPos(d.dir);
+            boolean at;
+            switch (d.dir) {
+                case 0: at = py <= FLOOR_Y0 + 10 && Math.abs(px - MID_X) < 20 && moveY < -0.3f; break;
+                case 1: at = px >= FLOOR_X1 - 14 && Math.abs(py - MID_Y) < 20 && moveX > 0.3f; break;
+                case 2: at = py >= FLOOR_Y1 - 5 && Math.abs(px - MID_X) < 20 && moveY > 0.3f; break;
+                default: at = px <= FLOOR_X0 + 14 && Math.abs(py - MID_Y) < 20 && moveX < -0.3f;
+            }
+            if (!at) continue;
+            if (d.locked) {
+                if (keys > 0) { keys--; d.locked = false; floor.treasure.unlocked = true; d.a.play("KeyOpen", true); d.open = true; }
+                continue;
+            }
+            if (d.open && d.a.animName().equals("Opened")) {
+                Floor.Room n = floor.neighbor(cur, d.dir);
+                if (n != null) { enterRoom(n, d.dir); return; }
+            }
+        }
+    }
+
+    // ---- rendering ---------------------------------------------------------------------------------------------------------------------------------------------
+    public void render(Gfx g) {
+        String bd = "backdrop/" + THEMES[theme()] + ".png";
+        g.drawRegion(bd, 0, 0, QW, QH, new float[]{1, 0, 0, 1, 0, 0}, 0xFFFFFFFF);
+        g.drawRegion(bd, 0, 0, QW, QH, new float[]{-1, 0, 0, 1, ROOM_W, 0}, 0xFFFFFFFF);
+        g.drawRegion(bd, 0, 0, QW, QH, new float[]{1, 0, 0, -1, 0, ROOM_H}, 0xFFFFFFFF);
+        g.drawRegion(bd, 0, 0, QW, QH, new float[]{-1, 0, 0, -1, ROOM_W, ROOM_H}, 0xFFFFFFFF);
+
+        for (Door d : doors) { float[] p = doorPos(d.dir); d.a.draw(g, p[0], p[1], 1f, 1f, DOOR_ROT[d.dir], 0xFFFFFFFF); }
+        if (trapdoorA != null) trapdoorA.draw(g, MID_X, MID_Y, 1f);
+
+        // rocks
+        Anm2Instance rk = rockInst();
+        for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++)
+            if (cur.rock[i][j]) { rk.play("normal", true); rk.setFrame(cur.rockVar[i][j]); rk.paused = true; rk.draw(g, cellX(i), cellY(j), 1f); }
+
+        if (pedestal != null) {
+            g.drawRegion("items/levelitem_001_itemaltar.png", 0, 0, 32, 32, new float[]{1, 0, 0, 1, pedX - 16, pedY - 24}, 0xFFFFFFFF);
+            pedestal.draw(g, pedX, pedY, 1f);
+        }
+        for (Pickup p : pickups) p.a.draw(g, p.x, p.y, 1f);
+        for (BombE b : bombList) b.a.draw(g, b.x, b.y, 1f);
+
+        // sorted by y: enemies, player, player tears
+        List<Object[]> list = new ArrayList<>();
+        for (Enemy e : enemies) if (!e.hidden) list.add(new Object[]{e.y, e});
+        list.add(new Object[]{py, this});
+        for (PTear t : tears) if (!t.enemy) list.add(new Object[]{t.y, t});
+        list.sort((a, b) -> Float.compare((Float) a[0], (Float) b[0]));
+        for (Object[] o : list) {
+            if (o[1] instanceof Enemy) drawEnemy(g, (Enemy) o[1]);
+            else if (o[1] instanceof PTear) { PTear t = (PTear) o[1]; t.a.draw(g, t.x, t.y, 1f); }
+            else drawPlayer(g);
+        }
+        for (PTear t : tears) if (t.enemy) t.a.draw(g, t.x, t.y - 6, 1f);
+        for (Fx f : fxs) f.a.draw(g, f.x, f.y, f.sx, f.sx, 0f, 0xFFFFFFFF);
+        for (Enemy e : enemies) if (e.hidden) { /* monstro in the air: show a small shadow */ g.fillRect(e.x - 14, e.y + 8, 28, 6, 0x66000000); }
+
+        drawHud(g);
+        if (fade > 0) g.fillRect(0, 0, ROOM_W, ROOM_H, ((int) (255f * fade / 8f) << 24));
+    }
+
+    Anm2Instance rockInst() {
+        if (rockA[0] == null) {
+            rockA[0] = inst("grid/grid_rock.anm2", "normal");
+        }
+        String sheet = "grid/" + ROCKSHEET[theme()] + ".png";
+        rockA[0].sheetOverride[0] = sheet; rockA[0].sheetOverride[1] = sheet;
+        return rockA[0];
+    }
+
+    void drawEnemy(Gfx g, Enemy e) {
+        int tint = e.hurt > 0 ? 0xFFFF8080 : 0xFFFFFFFF;
+        float sx = (e.type == GAPER || e.type == MONSTRO) ? e.faceX : 1f;
+        if (e.type == GAPER && e.a.animName().equals("WalkVert")) sx = 1f;
+        e.a.draw(g, e.x, e.y, sx, 1f, 0f, tint);
+        if (e.a2 != null) e.a2.draw(g, e.x, e.y, sx, 1f, 0f, tint);
+    }
+
+    void drawPlayer(Gfx g) {
+        int argb = (invuln > 0 && (tick / 2) % 2 == 0) ? 0x66FFFFFF : 0xFFFFFFFF;
+        body.draw(g, px, py, 1f, 1f, 0f, argb);
+        if (!dead) head.draw(g, px, py, 1f, 1f, 0f, argb);
+    }
+
+    Anm2Instance hud(String path, String anim) {
+        String k = path + "#" + anim;
+        Anm2Instance a = hudA.get(k);
+        if (a == null) { a = inst(path, anim); a.paused = true; hudA.put(k, a); }
+        return a;
+    }
+
+    void drawHud(Gfx g) {
+        // hearts
+        int containers = maxHp / 2;
+        for (int i = 0; i < containers; i++) {
+            int full = hp - i * 2;
+            String an = full >= 2 ? "RedHeartFull" : full == 1 ? "RedHeartHalf" : "EmptyHeart";
+            hud("ui/ui_hearts.anm2", an).draw(g, 20 + (i % 6) * 15, 14 + (i / 6) * 14, 1f);
+        }
+        // counters
+        hud("005.021_penny.anm2", "Idle").draw(g, 20, 40, 0.6f);
+        Font.drawShadow(g, "" + coins, 28, 36, 2, 0xFFFFFFFF);
+        hud("005.041_bomb.anm2", "Idle").draw(g, 20, 54, 0.6f);
+        Font.drawShadow(g, "" + bombs, 28, 50, 2, 0xFFFFFFFF);
+        hud("005.031_key.anm2", "Idle").draw(g, 20, 68, 0.6f);
+        Font.drawShadow(g, "" + keys, 28, 64, 2, 0xFFFFFFFF);
+
+        // active item + charge
+        if (activeItem >= 0) {
+            g.fillRect(20, 76, 24, 24, 0x88000000);
+            Anm2Instance it = hud("005.100_collectible.anm2", "Empty");
+            Font.drawShadow(g, "ITEM", 20, 104, 2, charge >= 4 ? 0xFF80FF80 : 0xFFAAAAAA);
+            for (int c = 0; c < 4; c++) g.fillRect(20 + c * 7, 92 + 18, 6, 3, c < charge ? 0xFFFFE060 : 0xFF404040);
+        }
+
+        // minimap
+        float mx0 = ROOM_W - 70, my0 = 12;
+        for (Floor.Room r : floor.rooms) {
+            if (!r.seen) continue;
+            int col = r == cur ? 0xFFFFFFFF : r.visited ? 0xCCB0B0B0 : 0x88606060;
+            if (!r.visited && r.type == Floor.BOSS) col = 0xCCA03030;
+            if (!r.visited && r.type == Floor.TREASURE) col = 0xCCC8A020;
+            g.fillRect(mx0 + (r.gx - 2) * 9, my0 + (r.gy - 2) * 7, 8, 6, col);
+        }
+        // messages
+        if (msgTimer > 0) {
+            int a = Math.min(255, msgTimer * 12) << 24;
+            Font.drawShadow(g, msg1, MID_X - Font.width(msg1, 2) / 2, 118, 2, 0xFFFFFF | a);
+            if (!msg2.isEmpty()) Font.drawShadow(g, msg2, MID_X - Font.width(msg2, 2) / 2, 132, 2, 0xFFE0A0 | a);
+        }
+        if (dead && deadTimer > 40) {
+            g.fillRect(0, 0, ROOM_W, ROOM_H, 0x99000000);
+            Font.drawShadow(g, "YOU DIED", MID_X - Font.width("YOU DIED", 4) / 2, 110, 4, 0xFFFF6060);
+            String s = "FLOOR " + (floorNo + 1) + "  KILLS " + kills;
+            Font.drawShadow(g, s, MID_X - Font.width(s, 2) / 2, 150, 2, 0xFFFFFFFF);
+            if (deadTimer > 60) Font.drawShadow(g, "TAP TO RETRY", MID_X - Font.width("TAP TO RETRY", 2) / 2, 175, 2, 0xFFFFFFFF);
+        }
+    }
+}
