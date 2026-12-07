@@ -1,1 +1,1 @@
-Build trigger for save-slot animation patch verification.
+Verify corrected save drawing animation patch.
