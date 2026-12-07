@@ -1,1 +1,1 @@
-Verify corrected save drawing animation patch.
+Run the corrected save-slot animation patch.
