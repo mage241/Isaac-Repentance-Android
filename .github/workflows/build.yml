@@ -52,6 +52,19 @@ jobs:
             exit 1
           fi
 
+      - name: Upload unpacked source for inspection
+        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: isaacnative-unpacked-source
+          path: |
+            app/src/main/java/
+            app/src/main/AndroidManifest.xml
+            app/build.gradle
+            .github/workflows/build.yml
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Set up Java 17
         if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
         uses: actions/setup-java@v4
