@@ -57,11 +57,11 @@ new_draw = """        Screen current = stack.peekLast();
             float p = Math.min(1f, (System.nanoTime() - transitionStarted) / (float) MENU_TRANSITION_NS);
             float eased = p * p * (3f - 2f * p);
             if (transitionDirection > 0) {
-                drawScreen(c, previous, -UiKit.VW * eased);
-                drawScreen(c, current, UiKit.VW * (1f - eased));
+                drawScreen(c, previous, 0, UiKit.VH * eased);
+                drawScreen(c, current, 0, -UiKit.VH * (1f - eased));
             } else {
-                drawScreen(c, previous, UiKit.VW * eased);
-                drawScreen(c, current, -UiKit.VW * (1f - eased));
+                drawScreen(c, previous, 0, -UiKit.VH * eased);
+                drawScreen(c, current, 0, UiKit.VH * (1f - eased));
             }
             if (p >= 1f) outgoing = null;
         } else if (current != null) {
@@ -70,10 +70,10 @@ new_draw = """        Screen current = stack.peekLast();
         c.restore();
     }
 
-    private void drawScreen(Canvas c, Screen screen, float offsetX) {
+    private void drawScreen(Canvas c, Screen screen, float offsetX, float offsetY) {
         c.save();
         c.clipRect(0, 0, UiKit.VW, UiKit.VH);
-        c.translate(offsetX, 0);
+        c.translate(offsetX, offsetY);
         gfx.canvas = c;
         screen.draw(gfx, time);
         c.restore();
@@ -97,4 +97,4 @@ source = source.replace(touch_anchor, touch_new, 1)
 if "MENU_TRANSITION_NS" not in source or "drawScreen(c, current" not in source:
     raise SystemExit("Menu transition verification failed")
 path.write_text(source)
-print("Added eased horizontal camera slides to menu push/pop navigation.")
+print("Added eased vertical camera slides to menu push/pop navigation.")
