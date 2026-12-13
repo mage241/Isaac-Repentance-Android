@@ -1,6 +1,7 @@
 package com.mage.isaacnative;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -15,9 +16,11 @@ import android.widget.TextView;
 import com.mage.isaacnative.core.Game;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int REQ_ZIP = 1;
+    private static final int REQ_MOD_ZIP = 2;
     private TextView status;
     private Button playBtn;
     private boolean inGame;
@@ -43,8 +46,11 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean french() { return "fr".equals(AssetStore.getLanguage(this)); }
+
     private void showMenu() {
         inGame = false;
+        final boolean fr = french();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
@@ -62,23 +68,42 @@ public class MainActivity extends Activity {
         root.addView(status);
 
         playBtn = new Button(this);
-        playBtn.setText("Play");
+        playBtn.setText(fr ? "Jouer" : "Play");
         playBtn.setOnClickListener(v -> startGame());
         root.addView(playBtn);
 
         Button imp = new Button(this);
-        imp.setText("Import resources zip");
-        imp.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("*/*");
-            startActivityForResult(i, REQ_ZIP);
-        });
+        imp.setText(fr ? "Importer les ressources (ZIP)" : "Import resources ZIP");
+        imp.setOnClickListener(v -> pickZip(REQ_ZIP));
         root.addView(imp);
 
+        Button modImport = new Button(this);
+        modImport.setText(fr ? "Importer un mod (ZIP)" : "Import mod ZIP");
+        modImport.setOnClickListener(v -> pickZip(REQ_MOD_ZIP));
+        root.addView(modImport);
+
+        Button mods = new Button(this);
+        mods.setText(fr ? "Gérer les mods" : "Manage mods");
+        mods.setOnClickListener(v -> showModsDialog());
+        root.addView(mods);
+
+        Button language = new Button(this);
+        language.setText(fr ? "Langue : Français" : "Language: English");
+        language.setOnClickListener(v -> {
+            AssetStore.setLanguage(this, fr ? "en" : "fr");
+            showMenu();
+        });
+        root.addView(language);
+
         Button del = new Button(this);
-        del.setText("Delete imported files");
-        del.setOnClickListener(v -> { AssetStore.clear(this); refreshStatus(); });
+        del.setText(fr ? "Supprimer les fichiers importés" : "Delete imported files");
+        del.setOnClickListener(v -> new AlertDialog.Builder(this)
+            .setMessage(fr ? "Supprimer les ressources et les mods importés ?" : "Delete imported resources and mods?")
+            .setNegativeButton(fr ? "Annuler" : "Cancel", null)
+            .setPositiveButton(fr ? "Supprimer" : "Delete", (d, w) -> {
+                AssetStore.clear(this);
+                refreshStatus();
+            }).show());
         root.addView(del);
 
         ScrollView sv = new ScrollView(this);
@@ -87,28 +112,81 @@ public class MainActivity extends Activity {
         refreshStatus();
     }
 
+    private void pickZip(int request) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, request);
+    }
+
+    private void showModsDialog() {
+        List<ModManager.ModInfo> mods = ModManager.list(this);
+        boolean fr = french();
+        if (mods.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setMessage(fr ? "Aucun mod importé. Importe un ZIP contenant un dossier de mod." :
+                    "No mods imported. Import a ZIP containing a mod folder first.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] names = new String[mods.size()];
+        boolean[] checked = new boolean[mods.size()];
+        for (int i = 0; i < mods.size(); i++) {
+            ModManager.ModInfo m = mods.get(i);
+            names[i] = m.name;
+            checked[i] = m.enabled;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(fr ? "Mods graphiques" : "Resource mods")
+            .setMultiChoiceItems(names, checked, (dialog, which, enabled) ->
+                ModManager.setEnabled(this, mods.get(which).id, enabled))
+            .setPositiveButton(fr ? "Terminé" : "Done", null)
+            .show();
+    }
+
     private void refreshStatus() {
         boolean ready = AssetStore.isReady(this);
         playBtn.setEnabled(ready);
-        status.setText(ready
-            ? "Game files imported (kept private inside this app)."
-            : "Pick the zip you extracted from your own copy (the one containing resources/gfx).");
+        int mods = ModManager.list(this).size();
+        if (french()) {
+            status.setText(ready
+                ? "Ressources importées (stockage privé). Mods installés : " + mods
+                : "Choisis le ZIP de tes ressources extraites (contenant resources/gfx).");
+        } else {
+            status.setText(ready
+                ? "Resources imported (private app storage). Installed mods: " + mods
+                : "Choose your extracted resources ZIP (containing resources/gfx).");
+        }
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_ZIP || res != RESULT_OK || data == null || data.getData() == null) return;
+        if ((req != REQ_ZIP && req != REQ_MOD_ZIP) || res != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
-        status.setText("Importing... this can take a minute.");
+        status.setText(french() ? "Importation en cours..." : "Importing...");
         playBtn.setEnabled(false);
         new Thread(() -> {
             try {
-                int n = AssetStore.importZip(this, uri, (files, cur) ->
-                    runOnUiThread(() -> status.setText("Importing... " + files + " files\n" + cur)));
-                runOnUiThread(() -> { status.setText("Imported " + n + " files."); refreshStatus(); });
+                if (req == REQ_MOD_ZIP) {
+                    int n = ModManager.importZip(this, uri);
+                    runOnUiThread(() -> {
+                        status.setText((french() ? "Fichiers de mod importés : " : "Mod files imported: ") + n);
+                        refreshStatus();
+                    });
+                } else {
+                    int n = AssetStore.importZip(this, uri, (files, cur) ->
+                        runOnUiThread(() -> status.setText((french() ? "Importation : " : "Importing: ") + files + "\n" + cur)));
+                    runOnUiThread(() -> {
+                        status.setText((french() ? "Fichiers importés : " : "Imported files: ") + n);
+                        refreshStatus();
+                    });
+                }
             } catch (Throwable t) {
-                runOnUiThread(() -> { status.setText("Import failed:\n" + trace(t)); playBtn.setEnabled(false); });
+                runOnUiThread(() -> {
+                    status.setText((french() ? "Échec de l'importation :\n" : "Import failed:\n") + trace(t));
+                    refreshStatus();
+                });
             }
         }).start();
     }
@@ -120,7 +198,7 @@ public class MainActivity extends Activity {
             inGame = true;
             setContentView(new GameView(this, game, store));
         } catch (Throwable t) {
-            status.setText("Could not start:\n" + trace(t));
+            status.setText((french() ? "Impossible de démarrer :\n" : "Could not start:\n") + trace(t));
         }
     }
 
