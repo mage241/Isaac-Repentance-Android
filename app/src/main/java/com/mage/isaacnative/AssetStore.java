@@ -33,6 +33,7 @@ public final class AssetStore implements Loader {
     private static final String PREFS = "isaac_settings";
     private static final String PREF_LANGUAGE = "language";
 
+    private final Context appContext;
     private final File root;
     private final File gfxRoot;
     private final File frenchGfxRoot;
@@ -40,6 +41,7 @@ public final class AssetStore implements Loader {
     private final String language;
 
     public AssetStore(Context c) {
+        appContext = c.getApplicationContext();
         root = resRoot(c);
         // Keep compatibility with the earlier working import format (res/gfx).
         File modern = new File(new File(root, "resources"), "gfx");
@@ -103,6 +105,8 @@ public final class AssetStore implements Loader {
 
     private File findGfx(String path) {
         String p = Anm2.normPath(path);
+        File modOverride = ModManager.findGfxOverride(appContext, p);
+        if (modOverride != null) return modOverride;
         if ("fr".equals(language)) {
             File localized = new File(frenchGfxRoot, p);
             if (localized.isFile()) return localized;
