@@ -18,6 +18,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private final AndroidGfx gfx;
     private final float density;
     private final float stickRadius;
+    private final boolean french;
 
     private Thread thread;
     private volatile boolean running;
@@ -36,6 +37,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         this.game = game;
         this.gfx = new AndroidGfx(store);
         density = c.getResources().getDisplayMetrics().density;
+        french = "fr".equals(AssetStore.getLanguage(c));
         stickRadius = 55f * density;
         getHolder().addCallback(this);
         setKeepScreenOn(true);
@@ -195,8 +197,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         game.render(gfx);
         c.restore();
 
-        drawButton(c, bombX(), btnY(), "BOMB");
-        drawButton(c, itemX(), btnY(), "ITEM");
+        drawButton(c, bombX(), btnY(), french ? "BOMBE" : "BOMB");
+        drawButton(c, itemX(), btnY(), french ? "OBJET" : "ITEM");
         drawStick(c, movePtr != -1, moveOx, moveOy, moveX, moveY, w * 0.14f, h * 0.72f);
         drawStick(c, aimPtr != -1, aimOx, aimOy, aimX, aimY, w * 0.86f, h * 0.72f);
     }
