@@ -102,7 +102,7 @@ end = s.rfind("\n}", start)
 if start < 0 or end < 0:
     raise SystemExit("Stats screen block missing")
 stats = """    final class StatsScreen extends Screen {
-        // Hit target only; the visible control is a hand-inked arrow.
+        // Hit target only; the visible control uses the original StatsMenu cursor sprite.
         private final Btn back = new Btn("BACK", 180, 224, 120, 34);
         @Override void draw(Gfx g, float t) {
             UiKit.background(g);
@@ -118,13 +118,9 @@ stats = """    final class StatsScreen extends Screen {
                 UiKit.text(g, k[i], 98, y, 1.45f, UiKit.INK);
                 UiKit.textR(g, v[i], 382, y, 1.45f, UiKit.INK);
             }
-            // Small pixel-art arrow and label; no generic rectangular button.
-            g.fillRect(216, 238, 25, 2, UiKit.INK);
-            g.fillRect(216, 236, 2, 2, UiKit.INK);
-            g.fillRect(216, 240, 2, 2, UiKit.INK);
-            g.fillRect(218, 234, 2, 2, UiKit.INK);
-            g.fillRect(218, 242, 2, 2, UiKit.INK);
-            UiKit.text(g, "BACK", 248, 236, 1.5f, UiKit.INK);
+            // Reuse the original StatsMenu cursor sprite as the back arrow.
+            UiKit.image(g, "ui/main menu/statsmenu.png", 234, 24, 19, 21, 214, 232, 1f);
+            UiKit.text(g, "BACK", 238, 236, 1.5f, UiKit.INK);
         }
         @Override void touch(float x, float y) { if (back.hit(x, y)) pop(); }
     }"""
