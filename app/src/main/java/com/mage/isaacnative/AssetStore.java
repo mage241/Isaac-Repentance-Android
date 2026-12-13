@@ -28,7 +28,7 @@ import java.util.zip.ZipInputStream;
 public final class AssetStore implements Loader {
     public interface Progress { void onProgress(int files, String current); }
 
-    private static final long MAX_UNCOMPRESSED_BYTES = 1024L * 1024L * 1024L;
+    private static final long MAX_UNCOMPRESSED_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final int MAX_FILES = 100000;
     private static final String PREFS = "isaac_settings";
     private static final String PREF_LANGUAGE = "language";
@@ -219,10 +219,10 @@ public final class AssetStore implements Loader {
                         int n;
                         while ((n = zin.read(buf)) != -1) {
                             if (n == 0) continue;
-                            totalBytes += n;
-                            if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
-                                throw new IOException("Extracted data exceeds the 1 GiB safety limit.");
+                            if (n > MAX_UNCOMPRESSED_BYTES - totalBytes) {
+                                throw new IOException("Extracted data exceeds the 2 GiB safety limit.");
                             }
+                            totalBytes += n;
                             os.write(buf, 0, n);
                         }
                     }
