@@ -239,7 +239,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (inGame) showMenu(); else super.onBackPressed();
+        if (inGame) {
+            View current = findViewById(android.R.id.content);
+            if (current instanceof GameView) ((GameView) current).togglePause();
+        } else super.onBackPressed();
     }
 
     private static String trace(Throwable t) {
