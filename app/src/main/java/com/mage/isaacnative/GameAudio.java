@@ -129,7 +129,6 @@ final class GameAudio {
         m.put("explosion", new int[]{182, 183, 184});  // BOSS1_EXPLOSIONS / weak / strong
         m.put("pickup_coin", new int[]{199, 232, 234}); // dime / nickel / penny
         m.put("pickup_key", new int[]{58});            // KEYPICKUP_GAUNTLET
-        m.put("pickup_bomb", new int[]{201});          // FETUS_FEET
         m.put("item", new int[]{128, 129, 130});       // POWERUP1 / 2 / 3
         m.put("door", new int[]{36});                  // DOOR_HEAVY_OPEN
         m.put("rock_break", new int[]{137});           // ROCK_CRUMBLE
