@@ -161,6 +161,7 @@ jobs:
       - name: Integrate imported audio and room camera transitions
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_gameview_transitions.py
+      # First-launch gate now owns all three archive import actions.
       - name: Add separate SFX and music ZIP controls
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_audio_import_ui.py
