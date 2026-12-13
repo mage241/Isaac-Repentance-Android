@@ -200,7 +200,7 @@ options = """    final class OptionsScreen extends Screen {
             }
         }
     }"""
-s = s[:opt_start] + options + s[stats_start:]
+s = s[:opt_start] + options + "\n\n" + s[stats_start:]
 
 p.write_text(s)
 if "ui/main menu/optionsmenu.anm2" not in s or "musicRow.setFrame" not in s:
