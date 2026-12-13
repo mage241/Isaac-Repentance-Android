@@ -76,7 +76,8 @@ public final class Game {
     // ---- state ---------------------------------------------------------------------------------
     final Loader loader;
     final Map<String, Anm2> cache = new HashMap<>();
-    final Random rnd;
+    Random rnd;
+    long seed;
 
     public volatile float moveX, moveY, aimX, aimY;
     public volatile boolean bombPressed, itemPressed, tapPressed;
@@ -112,6 +113,7 @@ public final class Game {
 
     public Game(Loader loader, long seed, CharacterDefinition character) {
         this.loader = loader;
+        this.seed = seed;
         this.rnd = new Random(seed);
         this.character = character == null ? CharacterDefinition.isaac() : character;
         this.resourceCatalog = ResourceCatalog.load(loader);
@@ -822,4 +824,119 @@ public final class Game {
             if (deadTimer > 60) Font.drawShadow(g, "TAP TO RETRY", MID_X - Font.width("TAP TO RETRY", 2) / 2, 175, 2, 0xFFFFFFFF);
         }
     }
+
+    /** IDs currently collected in this run, for the persistent collection profile. */
+    public int[] ownedItems() {
+        int[] result = new int[owned.size()];
+        for (int i = 0; i < owned.size(); i++) result[i] = owned.get(i);
+        return result;
+    }
+
+    /** Begin a genuinely fresh run in the selected save slot. */
+    public void beginNewRun(long newSeed) {
+        seed = newSeed;
+        rnd.setSeed(newSeed);
+        restart();
+    }
+
+    /** Capture the stable simulation state. Transient visual effects are intentionally omitted. */
+    public RunState capture() {
+        RunState state = new RunState();
+        state.seed = seed;
+        state.random = rnd;
+        state.floorNo = floorNo;
+        state.hp = hp; state.maxHp = maxHp; state.bombs = bombs;
+        state.keys = keys; state.coins = coins;
+        state.tearLife = tearLife; state.activeItem = activeItem; state.charge = charge;
+        state.kills = kills; state.roomsCleared = roomsCleared;
+        state.dmg = dmg; state.tearDelay = tearDelay; state.speed = speed; state.tearSpeed = tearSpeed;
+        state.triple = triple;
+        state.owned = ownedItems();
+        state.floor = floor;
+        state.roomX = cur == null ? floor.start.gx : cur.gx;
+        state.roomY = cur == null ? floor.start.gy : cur.gy;
+        state.tick = tick;
+        state.px = px; state.py = py; state.vx = vx; state.vy = vy;
+        state.bodyDir = bodyDir; state.headDir = headDir;
+        state.fireCd = fireCd; state.headShoot = headShoot; state.eyeSide = eyeSide;
+        state.invuln = invuln; state.doorCd = doorCd;
+
+        state.enemies = new RunState.EnemyState[enemies.size()];
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            RunState.EnemyState v = new RunState.EnemyState();
+            v.type=e.type; v.t=e.t; v.state=e.state; v.hurt=e.hurt; v.cd=e.cd; v.dir=e.dir;
+            v.x=e.x; v.y=e.y; v.vx=e.vx; v.vy=e.vy; v.hp=e.hp; v.maxHp=e.maxHp; v.r=e.r;
+            v.tx=e.tx; v.ty=e.ty; v.faceX=e.faceX;
+            v.flying=e.flying; v.invuln=e.invuln; v.hidden=e.hidden;
+            state.enemies[i]=v;
+        }
+        state.pickups = new RunState.PickupState[pickups.size()];
+        for (int i = 0; i < pickups.size(); i++) {
+            Pickup p = pickups.get(i);
+            RunState.PickupState v = new RunState.PickupState();
+            v.type=p.type; v.x=p.x; v.y=p.y; v.taken=p.taken;
+            state.pickups[i]=v;
+        }
+        return state;
+    }
+
+    /** Restore a saved run and rebuild renderer/animation objects from the imported resources. */
+    public void applyState(RunState state) {
+        if (state == null) return;
+        seed = state.seed;
+        if (state.random != null) rnd = state.random;
+        else rnd.setSeed(state.seed);
+        floorNo=state.floorNo; hp=state.hp; maxHp=state.maxHp;
+        bombs=state.bombs; keys=state.keys; coins=state.coins;
+        tearLife=state.tearLife; activeItem=state.activeItem; charge=state.charge;
+        kills=state.kills; roomsCleared=state.roomsCleared;
+        dmg=state.dmg; tearDelay=state.tearDelay; speed=state.speed; tearSpeed=state.tearSpeed;
+        triple=state.triple;
+        owned.clear();
+        if (state.owned != null) for (int id : state.owned) owned.add(id);
+        floor = state.floor == null ? Floor.generate(rnd, floorNo) : state.floor;
+        cur = floor.at(state.roomX, state.roomY);
+        if (cur == null) cur = floor.start;
+
+        Anm2 player = A(character.animationPath);
+        if (character.sheetPath != null && !character.sheetPath.isEmpty())
+            player.sheets.put(0, character.sheetPath);
+        body = new Anm2Instance(player); head = new Anm2Instance(player);
+        bodyDir = Math.max(0, Math.min(3, state.bodyDir));
+        headDir = Math.max(0, Math.min(3, state.headDir));
+        body.play(WALK[bodyDir], true); body.paused = true;
+        head.play(HEAD[headDir], true); head.paused = true;
+
+        enterRoom(cur, -1);
+        enemies.clear(); pickups.clear(); tears.clear(); bombList.clear(); fxs.clear();
+        if (state.enemies != null) for (RunState.EnemyState v : state.enemies) {
+            if (v == null) continue;
+            spawnEnemy(v.type, v.x, v.y);
+            Enemy e = enemies.get(enemies.size()-1);
+            e.t=v.t; e.state=v.state; e.hurt=v.hurt; e.cd=v.cd; e.dir=v.dir;
+            e.x=v.x; e.y=v.y; e.vx=v.vx; e.vy=v.vy; e.hp=v.hp; e.maxHp=v.maxHp; e.r=v.r;
+            e.tx=v.tx; e.ty=v.ty; e.faceX=v.faceX;
+            e.flying=v.flying; e.invuln=v.invuln; e.hidden=v.hidden;
+        }
+        if (state.pickups != null) for (RunState.PickupState v : state.pickups) {
+            if (v == null) continue;
+            addPickup(v.type, v.x, v.y, false);
+            pickups.get(pickups.size()-1).taken = v.taken;
+        }
+        if (cur.pedestalItem >= 0 && !cur.pedestalTaken) {
+            pedestal = inst("005.100_collectible.anm2", "Idle");
+            pedestal.sheetOverride[1] = "items/collectibles/" + itemInfo(cur.pedestalItem)[1];
+            pedX = MID_X; pedY = MID_Y - 52;
+        } else pedestal = null;
+        trapdoorA = cur.trapdoor ? inst("grid/door_11_trapdoor.anm2", "Opened") : null;
+
+        tick=state.tick; px=state.px; py=state.py; vx=state.vx; vy=state.vy;
+        fireCd=state.fireCd; headShoot=state.headShoot; eyeSide=state.eyeSide;
+        invuln=state.invuln; doorCd=state.doorCd;
+        dead=false; deadTimer=0; fade=0; msgTimer=0; msg1=""; msg2="";
+        moveX=moveY=aimX=aimY=0; bombPressed=itemPressed=tapPressed=false;
+    }
+
+
 }
