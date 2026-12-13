@@ -80,7 +80,9 @@ public final class StageRoomCatalog {
         List<Template> any = new ArrayList<>();
         double total=0;
         for (Template t : rooms) {
-            if (t.type != 1 || t.weight <= 0 || !Float.isFinite(t.weight)) continue;
+            // The current renderer supports the standard 15x9 room footprint only.
+            if (t.type != 1 || t.width != 15 || t.height != 9
+                    || t.weight <= 0 || !Float.isFinite(t.weight)) continue;
             any.add(t);
             if (t.existingDoorCount() == doorCount) exact.add(t);
         }
