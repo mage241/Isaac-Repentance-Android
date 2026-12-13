@@ -20,12 +20,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Game files live ONLY in the app's private storage (filesDir/res/...), imported by the user from their own
- * extracted-resources zip. All paths are lowercased on import because the .anm2 files reference sheets with
- * inconsistent capitalisation (Windows is case-insensitive, Android is not).
+ * Game files live ONLY in the app's private storage. Players import resources extracted from their own copy.
+ * Imports are staged and validated before replacing the previous working resource set.
  */
 public final class AssetStore implements Loader {
     public interface Progress { void onProgress(int files, String current); }
+
+    private static final long MAX_UNCOMPRESSED_BYTES = 1024L * 1024L * 1024L;
+    private static final int MAX_FILES = 100000;
 
     private final File gfxRoot;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
@@ -36,9 +38,12 @@ public final class AssetStore implements Loader {
     static File gfxRoot(Context c) { return new File(resRoot(c), "gfx"); }
     public static boolean isReady(Context c) { return new File(resRoot(c), "ready.txt").exists(); }
 
-    public static void clear(Context c) { deleteRec(resRoot(c)); }
+    public static void clear(Context c) {
+        deleteRec(resRoot(c));
+    }
 
     private static void deleteRec(File f) {
+        if (f == null || !f.exists()) return;
         File[] kids = f.listFiles();
         if (kids != null) for (File k : kids) deleteRec(k);
         f.delete();
@@ -57,7 +62,7 @@ public final class AssetStore implements Loader {
                 o.inPreferredConfig = Bitmap.Config.ARGB_8888;
                 b = BitmapFactory.decodeFile(f.getPath(), o);
             }
-            bitmaps.put(p, b); // cache misses too (null) so we do not hit the disk every frame
+            bitmaps.put(p, b);
         }
         return b;
     }
@@ -69,46 +74,101 @@ public final class AssetStore implements Loader {
         String base = slash < 0 ? "" : p.substring(0, slash);
         File f = new File(gfxRoot, p);
         try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
-            return Anm2.parse(in, base);   // sheet paths inside an anm2 are relative to the anm2's own folder
+            return Anm2.parse(in, base);
         }
     }
 
     // ---- importing -----------------------------------------------------------------
 
-    /** Extracts resources/gfx/** and resources/font/** from the zip into private storage. Never touches anything else. */
+    /**
+     * Extracts resources/gfx/** and resources/font/** into a temporary directory.
+     * The old installation is replaced only after the new archive has been fully read
+     * and validated, so a corrupt or unrelated ZIP cannot destroy a working import.
+     */
     public static int importZip(Context c, Uri uri, Progress cb) throws IOException {
+        if (uri == null) throw new IOException("No ZIP file was selected.");
+
         File root = resRoot(c);
-        deleteRec(root);
-        root.mkdirs();
-        String rootCanon = root.getCanonicalPath() + File.separator;
+        File stage = new File(c.getFilesDir(), "res-import-staging");
+        File backup = new File(c.getFilesDir(), "res-import-backup");
+        deleteRec(stage);
+        deleteRec(backup);
+        if (!stage.mkdirs() && !stage.isDirectory()) {
+            throw new IOException("Could not create temporary import folder.");
+        }
+
         int count = 0;
-        try (InputStream raw = c.getContentResolver().openInputStream(uri);
-             ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw, 1 << 16))) {
-            byte[] buf = new byte[1 << 16];
-            ZipEntry e;
-            while ((e = zin.getNextEntry()) != null) {
-                if (e.isDirectory()) continue;
-                String name = e.getName().replace('\\', '/').toLowerCase(Locale.ROOT);
-                if (!name.startsWith("resources/")) continue;          // skips resources-dlc3.xx/ language packs
-                String rel = name.substring("resources/".length());
-                if (!(rel.startsWith("gfx/") || rel.startsWith("font/"))) continue;
-                File out = new File(root, rel);
-                String canon = out.getCanonicalPath();
-                if (!canon.startsWith(rootCanon)) continue;             // zip-slip guard
-                File parent = out.getParentFile();
-                if (parent != null) parent.mkdirs();
-                try (OutputStream os = new FileOutputStream(out)) {
-                    int n;
-                    while ((n = zin.read(buf)) > 0) os.write(buf, 0, n);
+        int gfxCount = 0;
+        long totalBytes = 0;
+        String stageCanon = stage.getCanonicalPath() + File.separator;
+
+        try {
+            InputStream opened = c.getContentResolver().openInputStream(uri);
+            if (opened == null) throw new IOException("Android could not open the selected ZIP.");
+            try (InputStream raw = opened;
+                 ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw, 1 << 16))) {
+                byte[] buf = new byte[1 << 16];
+                ZipEntry e;
+                while ((e = zin.getNextEntry()) != null) {
+                    if (e.isDirectory()) continue;
+                    if (++count > MAX_FILES) throw new IOException("ZIP contains too many files.");
+
+                    String name = e.getName().replace('\\\\', '/').toLowerCase(Locale.ROOT);
+                    if (!name.startsWith("resources/")) continue;
+                    String rel = name.substring("resources/".length());
+                    boolean isGfx = rel.startsWith("gfx/");
+                    boolean isFont = rel.startsWith("font/");
+                    if (!isGfx && !isFont) continue;
+
+                    File out = new File(stage, rel);
+                    String canon = out.getCanonicalPath();
+                    if (!canon.startsWith(stageCanon)) {
+                        throw new IOException("Unsafe path in ZIP: " + e.getName());
+                    }
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.mkdirs() && !parent.isDirectory()) {
+                        throw new IOException("Could not create folder for " + rel);
+                    }
+
+                    try (OutputStream os = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = zin.read(buf)) != -1) {
+                            if (n == 0) continue;
+                            totalBytes += n;
+                            if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
+                                throw new IOException("Extracted resources exceed the 1 GiB safety limit.");
+                            }
+                            os.write(buf, 0, n);
+                        }
+                    }
+                    if (isGfx) gfxCount++;
+                    if (cb != null && ((gfxCount + count) % 50 == 0)) cb.onProgress(gfxCount, rel);
                 }
-                count++;
-                if (cb != null && (count % 50 == 0)) cb.onProgress(count, rel);
             }
+
+            if (gfxCount == 0) {
+                throw new IOException("No resources/gfx files found. Select the ZIP containing the extracted resources/ folder.");
+            }
+
+            try (OutputStream os = new FileOutputStream(new File(stage, "ready.txt"))) {
+                os.write(("files=" + gfxCount + "\\n").getBytes("UTF-8"));
+            }
+
+            // Same-filesystem renames keep the previous import recoverable until the new one is in place.
+            boolean hadOld = root.exists();
+            if (hadOld && !root.renameTo(backup)) {
+                throw new IOException("Could not preserve the previous imported resources.");
+            }
+            if (!stage.renameTo(root)) {
+                if (hadOld) backup.renameTo(root);
+                throw new IOException("Could not activate the new resources. Your previous import was preserved.");
+            }
+            deleteRec(backup);
+            return gfxCount;
+        } catch (IOException | RuntimeException ex) {
+            deleteRec(stage);
+            if (!root.exists() && backup.exists()) backup.renameTo(root);
+            throw ex;
         }
-        if (count == 0) throw new IOException("No resources/gfx files found in this zip.");
-        try (OutputStream os = new FileOutputStream(new File(root, "ready.txt"))) {
-            os.write(("files=" + count + "\n").getBytes());
-        }
-        return count;
     }
 }
