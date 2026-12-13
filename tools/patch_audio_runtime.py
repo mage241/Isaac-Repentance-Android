@@ -469,6 +469,44 @@ s = once(s, """    private void drawOverlayButton(Canvas c, RectF r, String labe
     }
 
 """, helpers, "replace generic overlay buttons with ANM2 pause art")
+s = once(s, """        drawButton(c, bombX(), btnY(), "BOMB");
+        drawButton(c, itemX(), btnY(), "ITEM");
+        drawStick(c, movePtr != -1, moveOx, moveOy, moveX, moveY, w * 0.14f, h * 0.72f);
+        drawStick(c, aimPtr != -1, aimOx, aimOy, aimX, aimY, w * 0.86f, h * 0.72f);
+
+        layoutPause();
+        float bw = pauseBtn.width() * 0.16f;
+        panelPaint.setColor(Color.argb(150, 255, 255, 255));
+        c.drawRect(pauseBtn.centerX() - bw * 2f, pauseBtn.centerY() - pauseBtn.height() * 0.28f, pauseBtn.centerX() - bw * 0.6f, pauseBtn.centerY() + pauseBtn.height() * 0.28f, panelPaint);
+        c.drawRect(pauseBtn.centerX() + bw * 0.6f, pauseBtn.centerY() - pauseBtn.height() * 0.28f, pauseBtn.centerX() + bw * 2f, pauseBtn.centerY() + pauseBtn.height() * 0.28f, panelPaint);
+
+        if (settings.showFps) {
+            fpsFrames++;
+            long now = System.nanoTime();
+            if (now - fpsStamp >= 1_000_000_000L) { fpsShown = fpsFrames; fpsFrames = 0; fpsStamp = now; }
+            textPaint.setTextSize(11f * density);
+            c.drawText(fpsShown + " FPS", 10f * density, 18f * density, textPaint);
+        }""",
+"""        if (!game.mapExpanded) {
+            drawButton(c, bombX(), btnY(), "BOMB");
+            drawButton(c, itemX(), btnY(), "ITEM");
+            drawStick(c, movePtr != -1, moveOx, moveOy, moveX, moveY, w * 0.14f, h * 0.72f);
+            drawStick(c, aimPtr != -1, aimOx, aimOy, aimX, aimY, w * 0.86f, h * 0.72f);
+
+            layoutPause();
+            float bw = pauseBtn.width() * 0.16f;
+            panelPaint.setColor(Color.argb(150, 255, 255, 255));
+            c.drawRect(pauseBtn.centerX() - bw * 2f, pauseBtn.centerY() - pauseBtn.height() * 0.28f, pauseBtn.centerX() - bw * 0.6f, pauseBtn.centerY() + pauseBtn.height() * 0.28f, panelPaint);
+            c.drawRect(pauseBtn.centerX() + bw * 0.6f, pauseBtn.centerY() - pauseBtn.height() * 0.28f, pauseBtn.centerX() + bw * 2f, pauseBtn.centerY() + pauseBtn.height() * 0.28f, panelPaint);
+
+            if (settings.showFps) {
+                fpsFrames++;
+                long now = System.nanoTime();
+                if (now - fpsStamp >= 1_000_000_000L) { fpsShown = fpsFrames; fpsFrames = 0; fpsStamp = now; }
+                textPaint.setTextSize(11f * density);
+                c.drawText(fpsShown + " FPS", 10f * density, 18f * density, textPaint);
+            }
+        }""", "hide touch controls while map expanded")
 if "ui/pausescreen.anm2" not in s or "optionsmenu.anm2" not in s or "drawOverlayButton" in s:
     raise SystemExit("Original pause menu integration verification failed")
 p.write_text(s)
