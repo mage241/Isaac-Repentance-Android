@@ -139,7 +139,7 @@ if 'public boolean allPacksReady()' not in m:
 
 # Require all three packs at startup.
 m2, n = re.subn(
-    r'if\\s*\\(\\s*AssetStore\\.isReady\\(this\\)\\s*\\)\\s*showMenu\\(\\)\\s*;\\s*else\\s*showImportGate\\(\\)\\s*;',
+    r'if\s*\(\s*AssetStore\.isReady\(this\)\s*\)\s*showMenu\(\)\s*;\s*else\s*showImportGate\(\)\s*;',
     'if (allPacksReady()) showMenu(); else showImportGate();',
     m, count=1)
 if n == 1:
