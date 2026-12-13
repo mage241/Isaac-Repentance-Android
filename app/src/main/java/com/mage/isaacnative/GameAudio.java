@@ -46,8 +46,10 @@ final class GameAudio {
     private long lastShootNs;
 
     private static final class MusicTrack {
+        final int id;
         final String name, path, intro;
-        MusicTrack(String name, String path, String intro) {
+        MusicTrack(int id, String name, String path, String intro) {
+            this.id = id;
             this.name = name == null ? "" : name;
             this.path = path == null ? "" : path;
             this.intro = intro == null ? "" : intro;
@@ -114,67 +116,54 @@ final class GameAudio {
         } catch (Exception ignored) { return null; }
     }
 
-    private static Map<String, String[]> soundAliases() {
-        Map<String, String[]> m = new HashMap<>();
-        m.put("shoot", new String[]{"tear fire", "tear shoot", "tear shot", "isaac tear", "isaac fire", "tear fire wet"});
-        m.put("tearpoof", new String[]{"tear poof", "tearpoof", "tear impact", "tearimpact", "tear impacts", "tearimpacts", "tear hit", "poof small"});
-        m.put("player_damage", new String[]{"isaac hurt", "player hurt", "hurt grunt", "baby hurt", "isaac damage"});
-        m.put("player_death", new String[]{"isaac death", "isaac dies", "player death", "death screen"});
-        m.put("enemy_hit", new String[]{"monster hurt", "monster hit", "enemy hit", "demon hit"});
-        m.put("enemy_death", new String[]{"monster grunt", "monster death", "enemy death", "death burst"});
-        m.put("bomb", new String[]{"bomb fuse", "bomb place", "bomb tick"});
-        m.put("explosion", new String[]{"bomb explosion", "explosion"});
-        m.put("pickup_coin", new String[]{"coin pickup", "penny pickup", "coin collect", "coinpickup"});
-        m.put("pickup_key", new String[]{"key pickup", "key collect", "keypickup"});
-        m.put("pickup_bomb", new String[]{"bomb pickup", "bomb collect"});
-        m.put("pickup_heart", new String[]{"heart pickup", "heart collect", "heartpickup"});
-        m.put("pickup", new String[]{"pickup", "collect"});
-        m.put("item", new String[]{"item raise", "item get", "item pickup", "power up"});
-        m.put("door", new String[]{"door heavy open", "metal door open", "door open", "door unlock"});
-        m.put("clear", new String[]{"room clear", "clear"});
-        m.put("active_item", new String[]{"item use", "active item"});
-        m.put("boss_jump", new String[]{"monstros lung charge", "monstro jump"});
-        m.put("boss_spit", new String[]{"monstros lung barf", "monstro spit"});
-        m.put("rock_break", new String[]{"rock break", "rock destroy", "rock crumble", "rock poof"});
-        m.put("ui_select", new String[]{"menu cursor", "menu move", "menu select", "menu option"});
-        m.put("ui_confirm", new String[]{"menu confirm", "menu accept", "menu start", "menu select"});
-        m.put("ui_back", new String[]{"menu back", "menu cancel", "menu close"});
+    /**
+     * Explicit mappings from simulation events to original Isaac SoundEffect IDs.
+     * The numeric IDs in sounds.xml are authoritative; no filename guessing is used.
+     */
+    private static Map<String, int[]> soundEventIds() {
+        Map<String, int[]> m = new HashMap<>();
+        m.put("shoot", new int[]{153});                // TEARS_FIRE
+        m.put("tearpoof", new int[]{150});             // TEARIMPACTS
+        m.put("player_damage", new int[]{55});         // ISAAC_HURT_GRUNT
+        m.put("player_death", new int[]{217});         // ISAAC_DIES
+        m.put("enemy_death", new int[]{28, 30});       // DEATH_BURST_LARGE / SMALL
+        m.put("explosion", new int[]{182, 183, 184});  // BOSS1_EXPLOSIONS / weak / strong
+        m.put("pickup_coin", new int[]{199, 232, 234}); // dime / nickel / penny
+        m.put("pickup_key", new int[]{58});            // KEYPICKUP_GAUNTLET
+        m.put("pickup_bomb", new int[]{201});          // FETUS_FEET
+        m.put("item", new int[]{128, 129, 130});       // POWERUP1 / 2 / 3
+        m.put("door", new int[]{36});                  // DOOR_HEAVY_OPEN
+        m.put("rock_break", new int[]{137});           // ROCK_CRUMBLE
+        m.put("ui_select", new int[]{282});            // MENU_SCROLL
+        m.put("ui_confirm", new int[]{283});           // MENU_NOTEAPPEAR
+        m.put("ui_back", new int[]{284});              // MENU_NOTEHIDE
+        m.put("boss_spit", new int[]{891});             // MONSTRO_LUNG_BARF
         return m;
     }
 
     private void loadSoundCatalog(File resources) {
-        Map<String, String[]> aliases = soundAliases();
         Element root = parseXml(new File(resources, "sounds.xml"));
-        if (root != null) {
-            List<Element> soundNodes = descendants(root, "sound");
-            for (Element sound : soundNodes) {
-                String name = normalize(attr(sound, "name"));
-                if (name.isEmpty()) name = normalize(attr(sound, "id"));
-                List<File> samples = new ArrayList<>();
-                for (Element sample : descendants(sound, "sample")) {
-                    File file = resolveAudio(resources, attr(sample, "path"), "sfx");
-                    if (file != null && file.isFile()) samples.add(file);
-                }
-                if (samples.isEmpty()) {
-                    File direct = resolveAudio(resources, attr(sound, "path"), "sfx");
-                    if (direct != null && direct.isFile()) samples.add(direct);
-                }
-                if (samples.isEmpty()) continue;
-                for (Map.Entry<String, String[]> entry : aliases.entrySet()) {
-                    if (matches(name, entry.getValue())) {
-                        for (File sample : samples) loadSample(entry.getKey(), sample);
-                    }
-                }
+        if (root == null) return;
+
+        Map<Integer, List<String>> eventNames = new HashMap<>();
+        for (Map.Entry<String, int[]> entry : soundEventIds().entrySet()) {
+            for (int id : entry.getValue()) {
+                List<String> events = eventNames.get(id);
+                if (events == null) { events = new ArrayList<>(); eventNames.put(id, events); }
+                events.add(entry.getKey());
             }
         }
 
-        // Always run the fallback, even when sounds.xml exists but is incomplete.
-        List<File> files = filesUnder(new File(resources, "sfx"));
-        for (Map.Entry<String, String[]> entry : aliases.entrySet()) {
-            if (!soundIds.containsKey(entry.getKey())) {
-                for (File candidate : files) {
-                    if (filenameMatches(candidate, entry.getValue())) loadSample(entry.getKey(), candidate);
-                }
+        for (Element sound : descendants(root, "sound")) {
+            int id;
+            try { id = Integer.parseInt(attr(sound, "id")); }
+            catch (NumberFormatException ignored) { continue; }
+            List<String> events = eventNames.get(id);
+            if (events == null || events.isEmpty()) continue;
+            for (Element sample : descendants(sound, "sample")) {
+                File file = resolveAudio(resources, attr(sample, "path"), "sfx");
+                if (file == null || !file.isFile()) continue;
+                for (String event : events) loadSample(event, file);
             }
         }
     }
@@ -188,7 +177,10 @@ final class GameAudio {
                 String name = attr(track, "name");
                 String path = attr(track, "path");
                 String intro = attr(track, "intro");
-                if (!path.isEmpty() || !intro.isEmpty()) musicTracks.add(new MusicTrack(name, path, intro));
+                int id;
+                try { id = Integer.parseInt(attr(track, "id")); }
+                catch (NumberFormatException ignored) { id = -1; }
+                if (!path.isEmpty() || !intro.isEmpty()) musicTracks.add(new MusicTrack(id, name, path, intro));
             }
         }
         Set<String> known = new HashSet<>();
@@ -199,7 +191,7 @@ final class GameAudio {
         for (File file : filesUnder(new File(resources, "music"))) {
             String relative = relativeTo(resources, file);
             if (known.add(normalizePath(relative)))
-                musicTracks.add(new MusicTrack(file.getName(), relative, ""));
+                musicTracks.add(new MusicTrack(-1, file.getName(), relative, ""));
         }
     }
 
@@ -264,15 +256,6 @@ final class GameAudio {
         return false;
     }
 
-    private static boolean filenameMatches(File file, String[] aliases) {
-        String name = normalize(file.getName());
-        for (String alias : aliases) {
-            String a = normalize(alias);
-            if (name.equals(a) || name.equals(a + " wav") || name.equals(a + " ogg")) return true;
-        }
-        return false;
-    }
-
     private static List<File> filesUnder(File root) {
         if (root == null || !root.isDirectory()) return Collections.emptyList();
         List<File> out = new ArrayList<>();
@@ -299,17 +282,19 @@ final class GameAudio {
     }
 
     private File trackFile(MusicTrack track) {
+        // An intro is a one-shot cue, not the loop. Never loop it as a substitute.
         File file = resolveAudio(resourcesRoot, track.path, "music");
-        if (file == null || !file.isFile()) file = resolveAudio(resourcesRoot, track.intro, "music");
         return file != null && file.isFile() ? file : null;
     }
 
     private File chooseMenuMusic() {
-        for (MusicTrack track : musicTracks) {
-            if (hasAny(track.name, "title", "main menu", "menu theme", "menu music", "menu")
-                    || hasAny(track.path, "title", "main menu", "menu theme", "menu music", "menu")) {
-                File file = trackFile(track);
-                if (file != null) return file;
+        // Repentance title-screen loop is track 63; 61 is the older base-game theme.
+        for (int preferredId : new int[]{63, 61}) {
+            for (MusicTrack track : musicTracks) {
+                if (track.id == preferredId) {
+                    File file = trackFile(track);
+                    if (file != null) return file;
+                }
             }
         }
         return null;
