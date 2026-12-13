@@ -431,7 +431,7 @@ public final class Game {
             }
             vx = vy = 0;
         }
-        fade = 8; doorCd = 15;
+        fade = fromDir >= 0 ? 0 : 8; doorCd = 15;
         if (fromDir >= 0) audioEvents.add("door");
     }
 
