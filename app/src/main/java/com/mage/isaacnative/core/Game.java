@@ -27,6 +27,7 @@ public final class Game {
     public static final String PLAYER_SHEET = "characters/costumes/character_001b_isaac.png";
     public static final String DEFAULT_PLAYER_ANIMATION = "001.000_player.anm2";
     private final CharacterDefinition character;
+    private final ResourceCatalog resourceCatalog;
 
     // enemy types
     public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4;
@@ -113,6 +114,7 @@ public final class Game {
         this.loader = loader;
         this.rnd = new Random(seed);
         this.character = character == null ? CharacterDefinition.isaac() : character;
+        this.resourceCatalog = ResourceCatalog.load(loader);
         restart();
     }
 
@@ -220,12 +222,23 @@ public final class Game {
     }
 
     int randomItem() {
+        if (resourceCatalog != null && !resourceCatalog.isEmpty()) {
+            return resourceCatalog.randomTreasureItem(rnd, owned, 22);
+        }
         List<Integer> pool = new ArrayList<>();
         for (int i = 0; i < ITEMS.length; i++) if (!owned.contains(Integer.parseInt(ITEMS[i][0]))) pool.add(Integer.parseInt(ITEMS[i][0]));
         if (pool.isEmpty()) return 22;
         return pool.get(rnd.nextInt(pool.size()));
     }
-    static String[] itemInfo(int id) { for (String[] it : ITEMS) if (Integer.parseInt(it[0]) == id) return it; return ITEMS[0]; }
+
+    String[] itemInfo(int id) {
+        ResourceCatalog.Item item = resourceCatalog == null ? null : resourceCatalog.get(id);
+        if (item != null && item.gfx != null && !item.gfx.isEmpty()) {
+            return new String[]{String.valueOf(item.id), item.gfx, item.nameKey, item.descriptionKey};
+        }
+        for (String[] it : ITEMS) if (Integer.parseInt(it[0]) == id) return it;
+        return ITEMS[0];
+    }
 
     public static float[] doorPos(int d) {
         switch (d) {
