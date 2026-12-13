@@ -365,12 +365,17 @@ public final class Game {
         return ITEMS[0];
     }
 
+    /**
+     * Door centers in the original 15x9 STB room grid.
+     * STB door cells are (8,1), (15,5), (8,9), (1,5); each cell is 26 px
+     * and the room's grid origin is one tile (26 px) inside the 468x312 canvas.
+     */
     public static float[] doorPos(int d) {
         switch (d) {
-            case 0: return new float[]{MID_X, 42};
-            case 1: return new float[]{426, MID_Y};
-            case 2: return new float[]{MID_X, 270};
-            default: return new float[]{42, MID_Y};
+            case 0: return new float[]{234, 52};
+            case 1: return new float[]{416, 156};
+            case 2: return new float[]{234, 260};
+            default: return new float[]{52, 156};
         }
     }
     static final float[] DOOR_ROT = {0, 90, 180, 270};
@@ -427,6 +432,7 @@ public final class Game {
             vx = vy = 0;
         }
         fade = 8; doorCd = 15;
+        if (fromDir >= 0) audioEvents.add("door");
     }
 
     void spawnEnemy(int type, float x, float y) {
