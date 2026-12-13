@@ -100,7 +100,7 @@ public final class Game {
         Anm2Instance a, a2;
     }
     static final class PTear {
-        float x, y, vx, vy, h; int age, life; boolean enemy, pop; float dmg; Anm2Instance a;
+        float x, y, vx, vy, h; int age, life, sourceType = -1; boolean enemy, pop; float dmg; Anm2Instance a;
     }
     public static final class Pickup { public int type; public float x, y; boolean taken; Anm2Instance a; }
     static final class BombE { float x, y; int fuse = 52; Anm2Instance a; }
@@ -129,6 +129,8 @@ public final class Game {
     int bodyDir, headDir, fireCd, headShoot, eyeSide, invuln, activeItem = -1, charge, doorCd;
     public int tick, floorNo, deadTimer, fade, msgTimer, kills, roomsCleared;
     public boolean dead, godMode;
+    public String deathCause = "UNKNOWN";
+    private Anm2Instance deathScreenArt;
     public volatile boolean paused;
     Anm2Instance pauseScreen;
     String msg1 = "", msg2 = "";
@@ -202,7 +204,7 @@ public final class Game {
         dmg = character.damage; tearDelay = character.tearDelay;
         speed = character.speed; tearSpeed = character.tearSpeed;
         tearLife = 30; triple = false; activeItem = -1; charge = 0; owned.clear();
-        dead = false; deadTimer = 0; invuln = 0; kills = 0; roomsCleared = 0; floorNo = 0;
+        dead = false; deadTimer = 0; deathCause = "UNKNOWN"; deathScreenArt = null; invuln = 0; kills = 0; roomsCleared = 0; floorNo = 0;
         audioEvents.clear();
         Anm2 p = A(character.animationPath);
         if (character.sheetPath != null && !character.sheetPath.isEmpty()) {
@@ -641,7 +643,7 @@ public final class Game {
             boolean wall = t.x < FLOOR_X0 || t.x > FLOOR_X1 || t.y < FLOOR_Y0 + 6 || t.y > FLOOR_Y1 + 4 || blocked(t.x, t.y + (t.enemy ? 0 : 8), 2);
             if (t.enemy) {
                 t.a.update(1f);
-                if (Math.hypot(t.x - px, t.y - (py - 8)) < 11 && invuln == 0 && !dead) { hurtPlayer(2); popTear(t); it.remove(); continue; }
+                if (Math.hypot(t.x - px, t.y - (py - 8)) < 11 && invuln == 0 && !dead) { hurtPlayer(2, enemyName(t.sourceType)); popTear(t); it.remove(); continue; }
             } else {
                 // Spoon Bender gently steers tears toward the nearest visible enemy.
                 if (owned.contains(3)) {
@@ -686,16 +688,34 @@ public final class Game {
 
     void damageEnemy(Enemy e, float d) { e.hp -= d; e.hurt = 3; audioEvents.add("enemy_hit"); }
 
-    void hurtPlayer(int half) {
+    void hurtPlayer(int half) { hurtPlayer(half, "UNKNOWN"); }
+
+    void hurtPlayer(int half, String cause) {
         if (invuln > 0 || dead || godMode) return;
         hp -= half; invuln = 60; audioEvents.add("player_damage");
-        if (hp <= 0) { hp = 0; dead = true; deadTimer = 0; body.play("Death", true); body.paused = false; }
+        if (hp <= 0) {
+            hp = 0; dead = true; deadTimer = 0;
+            deathCause = (cause == null || cause.isEmpty()) ? "UNKNOWN" : cause;
+            try { deathScreenArt = new Anm2Instance(A("ui/death screen.anm2")).playFirst(); }
+            catch (Exception ignored) { deathScreenArt = null; }
+            body.play("Death", true); body.paused = false;
+        }
     }
 
-    PTear enemyTear(float x, float y, float dx, float dy, float speed) {
+    static String enemyName(int type) {
+        switch (type) {
+            case FLY: return "FLY"; case GAPER: return "GAPER"; case POOTER: return "POOTER";
+            case CLOTTY: return "CLOTTY"; case MONSTRO: return "MONSTRO"; case GUSHER: return "GUSHER";
+            case HORF: return "HORF"; case HOPPER: return "HOPPER"; case MAGGOT: return "MAGGOT";
+            case CHARGER: return "CHARGER"; case FROWNING_GAPER: return "FROWNING GAPER";
+            case PACER: return "PACER"; default: return "UNKNOWN";
+        }
+    }
+
+    PTear enemyTear(float x, float y, float dx, float dy, float speed, int sourceType) {
         float m = (float) Math.hypot(dx, dy); if (m < 1e-3) { dx = 0; dy = 1; m = 1; }
         PTear t = new PTear(); t.x = x; t.y = y; t.vx = dx / m * speed; t.vy = dy / m * speed;
-        t.enemy = true; t.life = 90; t.a = inst("009.000_projectile.anm2", "RegularTear6");
+        t.enemy = true; t.sourceType = sourceType; t.life = 90; t.a = inst("009.000_projectile.anm2", "RegularTear6");
         tears.add(t); return t;
     }
 
@@ -737,7 +757,7 @@ public final class Game {
                         if (--e.cd <= 0) { e.state = 1; e.a.play("Attack", true); }
                     } else {
                         e.a.update(1f);
-                        if (e.a.time >= 6 && e.cd == 0) { e.cd = -1; enemyTear(e.x, e.y - 8, dx, dy, 2.6f); }
+                        if (e.a.time >= 6 && e.cd == 0) { e.cd = -1; enemyTear(e.x, e.y - 8, dx, dy, 2.6f, e.type); }
                         if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(60); }
                     }
                     break;
@@ -766,7 +786,7 @@ public final class Game {
                         e.a.update(1f);
                         if (e.a.time >= 8 && e.dir == 0) {
                             e.dir = 1;
-                            enemyTear(e.x, e.y - 7, dx, dy, 2.8f);
+                            enemyTear(e.x, e.y - 7, dx, dy, 2.8f, e.type);
                         }
                         if (e.a.finished) {
                             e.state = 0; e.cd = 48 + rnd.nextInt(38);
@@ -841,8 +861,8 @@ public final class Game {
                     } else {
                         e.a.update(1f);
                         if (e.a.time >= 12 && e.cd == 0) { e.cd = 1;
-                            enemyTear(e.x, e.y - 8, 1, 0, 2.4f); enemyTear(e.x, e.y - 8, -1, 0, 2.4f);
-                            enemyTear(e.x, e.y - 8, 0, 1, 2.4f); enemyTear(e.x, e.y - 8, 0, -1, 2.4f); }
+                            enemyTear(e.x, e.y - 8, 1, 0, 2.4f, e.type); enemyTear(e.x, e.y - 8, -1, 0, 2.4f, e.type);
+                            enemyTear(e.x, e.y - 8, 0, 1, 2.4f, e.type); enemyTear(e.x, e.y - 8, 0, -1, 2.4f, e.type); }
                         if (e.a.finished) { e.state = 0; e.cd = 40 + rnd.nextInt(30); }
                     }
                     break;
@@ -858,7 +878,7 @@ public final class Game {
                 damageEnemy(e, 1.5f);
             }
             if (!e.hidden && !dead && contactDistance < e.r + 7) {
-                hurtPlayer(2);
+                hurtPlayer(2, enemyName(e.type));
                 if (invuln == 60) { float m = (float) Math.max(1, Math.hypot(px - e.x, py - e.y)); vx += (px - e.x) / m * 4; vy += (py - e.y) / m * 4; }
             }
             if (e.hp <= 0) {
@@ -895,8 +915,8 @@ public final class Game {
                 e.a.update(1f);
                 if (e.a.time >= 33 && e.cd != -7) {
                     e.cd = -7; e.invuln = false;
-                    for (int k = 0; k < 10; k++) { double ang = k * Math.PI * 2 / 10; enemyTear(e.x, e.y - 6, (float) Math.cos(ang), (float) Math.sin(ang), 2.3f); }
-                    if (Math.hypot(px - e.x, py - e.y) < 34) hurtPlayer(2);
+                    for (int k = 0; k < 10; k++) { double ang = k * Math.PI * 2 / 10; enemyTear(e.x, e.y - 6, (float) Math.cos(ang), (float) Math.sin(ang), 2.3f, e.type); }
+                    if (Math.hypot(px - e.x, py - e.y) < 34) hurtPlayer(2, enemyName(e.type));
                 }
                 if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(50); e.invuln = false; }
                 break;
@@ -905,7 +925,7 @@ public final class Game {
                 e.a.update(1f);
                 if (e.a.time == 24 || e.a.time == 40) {
                     audioEvents.add("boss_spit");
-                    for (int k = -2; k <= 2; k++) { double ang = Math.atan2(dy, dx) + k * 0.28; enemyTear(e.x, e.y - 8, (float) Math.cos(ang), (float) Math.sin(ang), 2.8f); }
+                    for (int k = -2; k <= 2; k++) { double ang = Math.atan2(dy, dx) + k * 0.28; enemyTear(e.x, e.y - 8, (float) Math.cos(ang), (float) Math.sin(ang), 2.8f, e.type); }
                 }
                 if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(50); }
             }
@@ -920,7 +940,7 @@ public final class Game {
             Fx f = new Fx(); f.x = b.x; f.y = b.y; f.a = inst("1000.001_bomb explosion.anm2", "Explosion"); fxs.add(f);
             audioEvents.add("explosion");
             for (Enemy e : enemies) if (!e.invuln && Math.hypot(e.x - b.x, e.y - b.y) < 62) damageEnemy(e, e.type == MONSTRO ? 40 : 60);
-            if (Math.hypot(px - b.x, py - b.y) < 46) hurtPlayer(2);
+            if (Math.hypot(px - b.x, py - b.y) < 46) hurtPlayer(2, "EXPLOSION");
             for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++)
                 if (cur.rock[i][j] && Math.hypot(cellX(i) - b.x, cellY(j) - b.y) < 56) cur.rock[i][j] = false;
             it.remove();
@@ -1173,11 +1193,17 @@ public final class Game {
             if (!msg2.isEmpty()) Font.drawShadow(g, msg2, MID_X - Font.width(msg2, 2) / 2, 132, 2, 0xFFE0A0 | a);
         }
         if (dead && deadTimer > 40) {
-            g.fillRect(0, 0, ROOM_W, ROOM_H, 0x99000000);
-            Font.drawShadow(g, "YOU DIED", MID_X - Font.width("YOU DIED", 4) / 2, 110, 4, 0xFFFF6060);
+            g.fillRect(0, 0, ROOM_W, ROOM_H, 0xCC120D0D);
+            // Use the player's imported official death-screen animation when available.
+            if (deathScreenArt != null) {
+                deathScreenArt.update(1f);
+                deathScreenArt.draw(g, MID_X, MID_Y, 1f);
+            }
+            Font.drawShadow(g, "ISAAC'S LAST WILL", MID_X - Font.width("ISAAC'S LAST WILL", 3) / 2, 78, 3, 0xFFFFE6C0);
+            Font.drawShadow(g, "KILLED BY " + deathCause, MID_X - Font.width("KILLED BY " + deathCause, 2) / 2, 132, 2, 0xFFFFFFFF);
             String s = "FLOOR " + (floorNo + 1) + "  KILLS " + kills;
-            Font.drawShadow(g, s, MID_X - Font.width(s, 2) / 2, 150, 2, 0xFFFFFFFF);
-            if (deadTimer > 60) Font.drawShadow(g, "TAP TO RETRY", MID_X - Font.width("TAP TO RETRY", 2) / 2, 175, 2, 0xFFFFFFFF);
+            Font.drawShadow(g, s, MID_X - Font.width(s, 2) / 2, 158, 2, 0xFFFFFFFF);
+            if (deadTimer > 60) Font.drawShadow(g, "TAP TO RETRY", MID_X - Font.width("TAP TO RETRY", 2) / 2, 188, 2, 0xFFFFE6C0);
         }
     }
 
