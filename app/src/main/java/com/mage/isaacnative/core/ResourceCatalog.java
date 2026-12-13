@@ -55,18 +55,20 @@ public final class ResourceCatalog {
     public Item get(int id) { return items.get(id); }
 
     /** Weighted selection from the actual treasure pool, excluding already-owned items. */
-    public int randomTreasureItem(Random random, List<Integer> owned, int fallback) {
+    public int randomTreasureItem(Random random, List<Integer> owned, int[] supportedIds, int fallback) {
         Set<Integer> excluded = owned == null ? Collections.emptySet() : new HashSet<>(owned);
+        Set<Integer> supported = new HashSet<>();
+        if (supportedIds != null) for (int id : supportedIds) supported.add(id);
         double total = 0;
         for (PoolEntry e : treasure) {
-            Item item = items.get(e.id);
-            if (item != null && !excluded.contains(e.id) && e.weight > 0) total += e.weight;
+            if (items.containsKey(e.id) && supported.contains(e.id)
+                    && !excluded.contains(e.id) && e.weight > 0) total += e.weight;
         }
         if (total <= 0) return fallback;
         double roll = random.nextDouble() * total;
         for (PoolEntry e : treasure) {
-            Item item = items.get(e.id);
-            if (item == null || excluded.contains(e.id) || e.weight <= 0) continue;
+            if (!items.containsKey(e.id) || !supported.contains(e.id)
+                    || excluded.contains(e.id) || e.weight <= 0) continue;
             roll -= e.weight;
             if (roll <= 0) return e.id;
         }
