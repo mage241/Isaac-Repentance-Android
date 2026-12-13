@@ -439,8 +439,6 @@ helpers = """    private void drawPauseOverlay(Canvas c) {
                 optionsMusicRow.draw(gfx, ox + 240f * s, oy + 88f * s, s);
                 optionsSfxRow.setFrame(Math.max(0, Math.min(10, settings.sfxVol)));
                 optionsSfxRow.draw(gfx, ox + 240f * s, oy + 120f * s, s);
-                UiKit.image(gfx, "ui/main menu/statsmenu.png", 234, 24, 19, 21, ox + 214f * s, oy + 232f * s, s);
-                UiKit.text(gfx, "BACK", ox + 238f * s, oy + 236f * s, 1.2f * s, UiKit.INK);
             }
             return;
         }
