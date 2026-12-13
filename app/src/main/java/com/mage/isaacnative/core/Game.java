@@ -624,7 +624,7 @@ public final class Game {
     PTear enemyTear(float x, float y, float dx, float dy, float speed) {
         float m = (float) Math.hypot(dx, dy); if (m < 1e-3) { dx = 0; dy = 1; m = 1; }
         PTear t = new PTear(); t.x = x; t.y = y; t.vx = dx / m * speed; t.vy = dy / m * speed;
-        t.enemy = true; t.life = 90; t.a = inst("009.004_tear projectile.anm2", "RegularTear4");
+        t.enemy = true; t.life = 90; t.a = inst("009.000_projectile.anm2", "RegularTear6");
         tears.add(t); return t;
     }
 
@@ -1224,7 +1224,7 @@ public final class Game {
             t.x=v.x; t.y=v.y; t.vx=v.vx; t.vy=v.vy; t.h=v.h;
             t.dmg=v.dmg; t.age=v.age; t.life=v.life; t.enemy=v.enemy; t.pop=v.pop;
             if (t.enemy) {
-                t.a=inst("009.004_tear projectile.anm2", "RegularTear4");
+                t.a=inst("009.000_projectile.anm2", "RegularTear6");
             } else {
                 int variant=Math.max(1, Math.min(13, 3 + Math.round(t.dmg / 1.5f)));
                 t.a=inst("002.000_tear.anm2", "RegularTear" + variant);
