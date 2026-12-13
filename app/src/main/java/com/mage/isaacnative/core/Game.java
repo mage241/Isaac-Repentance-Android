@@ -43,7 +43,9 @@ public final class Game {
     static final String[][] ITEMS = {
         {"1", "collectibles_001_thesadonion.png", "THE SAD ONION", "TEARS UP"},
         {"2", "collectibles_002_theinnereye.png", "THE INNER EYE", "TRIPLE SHOT"},
+        {"3", "collectibles_003_spoonbender.png", "SPOON BENDER", "HOMING TEARS"},
         {"4", "collectibles_004_cricketshead.png", "CRICKETS HEAD", "DAMAGE UP"},
+        {"5", "collectibles_005_myreflection.png", "MY REFLECTION", "BOOMERANG TEARS"},
         {"6", "collectibles_006_numberone.png", "NUMBER ONE", "TEARS UP"},
         {"7", "collectibles_007_bloodofthemartyr.png", "BLOOD OF THE MARTYR", "DAMAGE UP"},
         {"12", "collectibles_012_magicmushroom.png", "MAGIC MUSHROOM", "ALL STATS UP"},
@@ -546,6 +548,32 @@ public final class Game {
                 t.a.update(1f);
                 if (Math.hypot(t.x - px, t.y - (py - 8)) < 11 && invuln == 0 && !dead) { hurtPlayer(2); popTear(t); it.remove(); continue; }
             } else {
+                // Spoon Bender gently steers tears toward the nearest visible enemy.
+                if (owned.contains(3)) {
+                    Enemy target = null;
+                    float best = 190f;
+                    for (Enemy candidate : enemies) {
+                        if (candidate.hidden || candidate.hp <= 0) continue;
+                        float d = (float) Math.hypot(candidate.x - t.x, candidate.y - (t.y + 12));
+                        if (d < best) { best = d; target = candidate; }
+                    }
+                    if (target != null) {
+                        float tx = target.x - t.x, ty = target.y - (t.y + 12);
+                        float m = Math.max(1f, (float) Math.hypot(tx, ty));
+                        float speedNow = Math.max(2.5f, (float) Math.hypot(t.vx, t.vy));
+                        t.vx = t.vx * 0.88f + tx / m * speedNow * 0.12f;
+                        t.vy = t.vy * 0.88f + ty / m * speedNow * 0.12f;
+                    }
+                }
+                // My Reflection turns tears back toward Isaac near the end of their flight.
+                if (owned.contains(5) && t.age > Math.max(8, t.life * 0.62f)) {
+                    float rx = px - t.x, ry = (py - 8) - t.y;
+                    float rm = Math.max(1f, (float) Math.hypot(rx, ry));
+                    float speedNow = Math.max(2.5f, (float) Math.hypot(t.vx, t.vy));
+                    t.vx = t.vx * 0.72f + rx / rm * speedNow * 0.28f;
+                    t.vy = t.vy * 0.72f + ry / rm * speedNow * 0.28f;
+                    if (rm < 13f) { popTear(t); it.remove(); continue; }
+                }
                 t.a.update(1f);
                 boolean hit = false;
                 for (Enemy e : enemies) {
@@ -825,7 +853,9 @@ public final class Game {
         switch (id) {
             case 1: tearDelay *= 0.75f; break;
             case 2: triple = true; break;
+            case 3: /* homing is applied while owned */ break;
             case 4: dmg = dmg * 1.5f + 0.5f; break;
+            case 5: /* returning tears are applied while owned */ break;
             case 6: tearDelay *= 0.6f; tearLife = (int) (tearLife * 0.75f); break;
             case 7: dmg += 1f; break;
             case 12: maxHp += 2; hp += 2; dmg *= 1.3f; speed += 0.2f; break;
