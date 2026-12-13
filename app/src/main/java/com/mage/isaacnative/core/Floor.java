@@ -49,7 +49,11 @@ public final class Floor {
         Floor f = new Floor();
         f.index = index;
         f.start = f.add(N / 2, N / 2, START);
-        int target = 6 + Math.min(index, 3) + rnd.nextInt(2);
+        // Repentance floors normally contain a substantial network of combat rooms;
+        // the earlier 6-10-room prototype made each floor feel like a short demo.
+        // Keep the map bounded to the 7x7 playable grid while generating 15-22
+        // ordinary rooms, plus the start, treasure and boss rooms.
+        int target = 15 + Math.min(index, 3) + rnd.nextInt(5);
         int guard = 0;
         while (f.rooms.size() < target && guard++ < 2000) {
             Room p = f.rooms.get(rnd.nextInt(f.rooms.size()));
