@@ -21,7 +21,8 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int REQ_ZIP = 1;
-    private static final int REQ_MOD_ZIP = 2;\n    private static final int REQ_SFX_ZIP = 3;\n    private static final int REQ_MUSIC_ZIP = 4;
+    private static final int REQ_MOD_ZIP = 2;
+    private static final int REQ_SFX_ZIP = 3;\n    private static final int REQ_MUSIC_ZIP = 4;
     private TextView status;
     private Button playBtn;
     private boolean inGame;
