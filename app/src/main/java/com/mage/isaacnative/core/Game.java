@@ -1203,6 +1203,13 @@ public final class Game {
             float rx = mx0 + 9 + (r.gx - 2) * 9;
             float ry = my0 + 9 + (r.gy - 2) * 8;
             hud("ui/minimap1.anm2", anim).draw(g, rx, ry, 1f);
+            // Repentance's native 16x16 map markers sit at the room origin;
+            // the room tile itself is inset by the minimap ANM2 pivot.
+            if (r.type == Floor.TREASURE) {
+                hud("ui/minimap_icons.anm2", "IconTreasureRoom").draw(g, rx, ry, 1f);
+            } else if (r.type == Floor.BOSS) {
+                hud("ui/minimap_icons.anm2", "IconBoss").draw(g, rx, ry, 1f);
+            }
         }
         if (paused && pauseScreen != null) pauseScreen.draw(g, MID_X, MID_Y, 1f);
         // messages
