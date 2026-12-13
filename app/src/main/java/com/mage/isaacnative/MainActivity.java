@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.mage.isaacnative.core.Game;
+import com.mage.isaacnative.core.CharacterDefinition;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
@@ -24,6 +25,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button playBtn;
     private boolean inGame;
+    private CharacterDefinition selectedCharacter = CharacterDefinition.isaac();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -87,6 +89,11 @@ public class MainActivity extends Activity {
         mods.setOnClickListener(v -> showModsDialog());
         root.addView(mods);
 
+        Button characters = new Button(this);
+        characters.setText((fr ? "Personnage : " : "Character: ") + selectedCharacter.name);
+        characters.setOnClickListener(v -> showCharactersDialog());
+        root.addView(characters);
+
         Button language = new Button(this);
         language.setText(fr ? "Langue : Français" : "Language: English");
         language.setOnClickListener(v -> {
@@ -144,6 +151,25 @@ public class MainActivity extends Activity {
             .show();
     }
 
+    private void showCharactersDialog() {
+        List<ModManager.CharacterInfo> available = ModManager.listCharacters(this);
+        String[] names = new String[available.size()];
+        int selected = 0;
+        for (int i = 0; i < available.size(); i++) {
+            names[i] = available.get(i).definition.name;
+            if (available.get(i).definition.id.equals(selectedCharacter.id)) selected = i;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(french() ? "Choisir un personnage" : "Choose a character")
+            .setSingleChoiceItems(names, selected, (dialog, which) -> {
+                selectedCharacter = available.get(which).definition;
+                dialog.dismiss();
+                showMenu();
+            })
+            .setNegativeButton(french() ? "Annuler" : "Cancel", null)
+            .show();
+    }
+
     private void refreshStatus() {
         boolean ready = AssetStore.isReady(this);
         playBtn.setEnabled(ready);
@@ -194,7 +220,7 @@ public class MainActivity extends Activity {
     private void startGame() {
         try {
             AssetStore store = new AssetStore(this);
-            Game game = new Game(store, System.nanoTime());
+            Game game = new Game(store, System.nanoTime(), selectedCharacter);
             inGame = true;
             setContentView(new GameView(this, game, store));
         } catch (Throwable t) {
