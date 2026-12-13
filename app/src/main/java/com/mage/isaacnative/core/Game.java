@@ -105,6 +105,11 @@ public final class Game {
     public static final class Pickup { public int type; public float x, y; boolean taken; Anm2Instance a; }
     static final class BombE { float x, y; int fuse = 52; Anm2Instance a; }
     static final class Fx { float x, y, sx = 1; Anm2Instance a; }
+    static final class AmbientFly {
+        float x, y, vx, vy;
+        int changeIn;
+        Anm2Instance a;
+    }
     public static final class Door {
         public int dir, kind; public boolean open, locked; Anm2Instance a; int openTimer;
     }
@@ -151,6 +156,7 @@ public final class Game {
     final List<PTear> tears = new ArrayList<>();
     final List<Fx> fxs = new ArrayList<>();
     final List<Fx> bloodStains = new ArrayList<>();
+    final List<AmbientFly> ambientFlies = new ArrayList<>();
     public final List<Pickup> pickups = new ArrayList<>();
     final List<BombE> bombList = new ArrayList<>();
     public final List<Door> doors = new ArrayList<>();
@@ -227,6 +233,43 @@ public final class Game {
     }
 
     void say(String a, String b) { msg1 = a; msg2 = b; msgTimer = 90; }
+
+    /** Decorative flies use the original 1000.033 tiny-fly animation and never affect gameplay. */
+    void seedAmbientFlies(Floor.Room room) {
+        ambientFlies.clear();
+        long roomSeed = seed ^ (((long) floorNo) << 40) ^ (((long) room.gx) << 20) ^ room.gy;
+        Random ambient = new Random(roomSeed);
+        int count = 3 + ambient.nextInt(3);
+        for (int i = 0; i < count; i++) {
+            AmbientFly fly = new AmbientFly();
+            fly.x = 74 + ambient.nextFloat() * (ROOM_W - 148);
+            fly.y = 70 + ambient.nextFloat() * (ROOM_H - 140);
+            fly.vx = (ambient.nextFloat() - 0.5f) * 0.28f;
+            fly.vy = (ambient.nextFloat() - 0.5f) * 0.24f;
+            fly.changeIn = 35 + ambient.nextInt(65);
+            fly.a = inst("1000.033_tiny fly.anm2", "Idle");
+            fly.a.speed = 0.7f;
+            ambientFlies.add(fly);
+        }
+    }
+
+    void updateAmbientFlies() {
+        for (AmbientFly fly : ambientFlies) {
+            if (--fly.changeIn <= 0) {
+                // Slow, irregular drifting rather than enemy-like pursuit or combat movement.
+                fly.vx = (rnd.nextFloat() - 0.5f) * 0.22f;
+                fly.vy = (rnd.nextFloat() - 0.5f) * 0.18f;
+                fly.changeIn = 35 + rnd.nextInt(65);
+            }
+            fly.x += fly.vx;
+            fly.y += fly.vy;
+            if (fly.x < 62 || fly.x > ROOM_W - 62) fly.vx = -fly.vx;
+            if (fly.y < 62 || fly.y > ROOM_H - 62) fly.vy = -fly.vy;
+            fly.x = Math.max(62, Math.min(ROOM_W - 62, fly.x));
+            fly.y = Math.max(62, Math.min(ROOM_H - 62, fly.y));
+            fly.a.update(1f);
+        }
+    }
 
     int theme() { return Math.min(floorNo / 2, THEMES.length - 1); }
 
@@ -388,6 +431,7 @@ public final class Game {
         if (r.type == Floor.TREASURE) r.unlocked = true;
 
         enemies.clear(); tears.clear(); fxs.clear(); bloodStains.clear(); pickups.clear(); bombList.clear(); doors.clear();
+        seedAmbientFlies(r);
         for (float[] s : r.spawns) if (!r.cleared) spawnEnemy((int) s[0], s[1], s[2]);
         for (float[] p : r.pickups) addPickup((int) p[0], p[1], p[2], false);
         r.pickups.clear();
@@ -527,6 +571,7 @@ public final class Game {
         updatePickups();
         updateDoors();
         updateFx();
+        updateAmbientFlies();
         checkClear();
         checkDoorsAndExit();
     }
@@ -1014,6 +1059,8 @@ public final class Game {
 
         // Persistent blood decals use the original game's stain animation sheet.
         for (Fx stain : bloodStains) stain.a.draw(g, stain.x, stain.y, 1f);
+        // Ambient background insects: the original game's tiny-fly sprite, not a custom placeholder.
+        for (AmbientFly fly : ambientFlies) fly.a.draw(g, fly.x, fly.y, 0.65f);
 
         if (pedestal != null) {
             g.drawRegion("items/levelitem_001_itemaltar.png", 0, 0, 32, 32, new float[]{1, 0, 0, 1, pedX - 16, pedY - 24}, 0xFFFFFFFF);
@@ -1037,6 +1084,8 @@ public final class Game {
         for (Fx f : fxs) f.a.draw(g, f.x, f.y, f.sx, f.sx, 0f, 0xFFFFFFFF);
         for (Enemy e : enemies) if (e.hidden) { /* monstro in the air: show a small shadow */ g.fillRect(e.x - 14, e.y + 8, 28, 6, 0x66000000); }
 
+        // Original Repentance light-gradient mask: darken the room, preserving a soft pool around Isaac.
+        g.applyRoomDarkness(px, py);
         drawHud(g);
         if (fade > 0) g.fillRect(0, 0, ROOM_W, ROOM_H, ((int) (255f * fade / 8f) << 24));
     }
