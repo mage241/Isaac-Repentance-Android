@@ -4,55 +4,205 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.media.SoundPool;
-import com.mage.isaacnative.core.Game;
+import com.mage.isaacnative.core.Anm2;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
-/** Loads audio only from the player's imported resources; no game audio is bundled. */
+/**
+ * Audio is resolved from the imported Repentance+ resource catalog.
+ * sounds.xml maps sound names to WAV samples; music.xml maps stage tracks to OGG paths.
+ * No game audio is bundled in the APK.
+ */
 final class GameAudio {
     private final SoundPool sounds;
     private final Map<String, Integer> soundIds = new HashMap<>();
     private final Map<String, String> soundFiles = new HashMap<>();
-    private final List<File> musicFiles = new ArrayList<>();
+    private final List<MusicTrack> musicTracks = new ArrayList<>();
+    private final File resourcesRoot;
     private MediaPlayer music;
     private int musicFloor = -1;
     private boolean musicBoss;
     private boolean released;
+
+    private static final class MusicTrack {
+        final String name, path, intro;
+        MusicTrack(String name, String path, String intro) {
+            this.name = name == null ? "" : name.toLowerCase(Locale.ROOT);
+            this.path = path == null ? "" : path;
+            this.intro = intro == null ? "" : intro;
+        }
+    }
 
     GameAudio(Context context) {
         AudioAttributes attrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
-        sounds = new SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attrs).build();
-        sounds.setOnLoadCompleteListener((pool, sampleId, status) -> {
-            if (status != 0) return;
-        });
+        sounds = new SoundPool.Builder().setMaxStreams(16).setAudioAttributes(attrs).build();
+        sounds.setOnLoadCompleteListener((pool, sampleId, status) -> { });
 
-        File sfxRoot = AssetStore.audioDirectory(context, "sfx");
-        List<File> sfx = filesUnder(sfxRoot);
-        preload(sfx, "shoot", "tear fire", "tear_fire", "shoot", "bullet shot");
-        preload(sfx, "player_damage", "hurt grunt", "hurt 1", "hurt 2", "baby hurt");
-        preload(sfx, "enemy_hit", "monster hit", "enemy hit", "demon hit", "blood hit");
-        preload(sfx, "enemy_death", "monster death", "enemy death", "death burst", "death");
-        preload(sfx, "bomb", "bomb fuse", "bomb");
-        preload(sfx, "explosion", "explosion", "bomb explosion");
-        preload(sfx, "pickup", "soulpickup", "penny pickup", "key pickup", "pickup penny");
-        preload(sfx, "item", "item raise", "item_raise", "power up");
-        preload(sfx, "door", "door heavy open", "metaldooropen", "door open");
-        preload(sfx, "clear", "door heavy open", "metaldooropen");
-        preload(sfx, "active_item", "item_raise");
-        preload(sfx, "boss_jump", "monstros lung charge");
-        preload(sfx, "boss_spit", "monstros lung barf 01");
+        File resources = new File(AssetStore.resRoot(context), "resources");
+        resourcesRoot = resources;
+        loadSoundCatalog(resources);
+        loadMusicCatalog(resources);
+    }
 
-        musicFiles.addAll(filesUnder(AssetStore.audioDirectory(context, "music")));
+    private static Element child(Element parent, String tag) {
+        if (parent == null) return null;
+        NodeList list = parent.getChildNodes();
+        for (int i = 0; i < list.getLength(); i++) {
+            Node n = list.item(i);
+            if (n instanceof Element && tag.equals(((Element) n).getTagName())) return (Element) n;
+        }
+        return null;
+    }
+
+    private static List<Element> children(Element parent, String tag) {
+        List<Element> out = new ArrayList<>();
+        if (parent == null) return out;
+        NodeList list = parent.getChildNodes();
+        for (int i = 0; i < list.getLength(); i++) {
+            Node n = list.item(i);
+            if (n instanceof Element && tag.equals(((Element) n).getTagName())) out.add((Element) n);
+        }
+        return out;
+    }
+
+    private static String attr(Element e, String name) {
+        return e == null ? "" : e.getAttribute(name).trim();
+    }
+
+    private static Element parseXml(File file) {
+        if (file == null || !file.isFile()) return null;
+        try {
+            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+            f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            f.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            f.setXIncludeAware(false);
+            f.setExpandEntityReferences(false);
+            return f.newDocumentBuilder().parse(file).getDocumentElement();
+        } catch (Exception ignored) { return null; }
+    }
+
+    private void loadSoundCatalog(File resources) {
+        Element root = parseXml(new File(resources, "sounds.xml"));
+        if (root == null) return;
+        Map<String, String[]> aliases = soundAliases();
+        for (Element sound : children(root, "sound")) {
+            String name = normalize(attr(sound, "name"));
+            if (name.isEmpty()) continue;
+            List<File> samples = new ArrayList<>();
+            for (Element sample : children(sound, "sample")) {
+                File file = resolveAudio(resources, attr(sample, "path"), "sfx");
+                if (file != null && file.isFile()) samples.add(file);
+            }
+            if (samples.isEmpty()) continue;
+            File sample = samples.get(0);
+            for (Map.Entry<String, String[]> entry : aliases.entrySet()) {
+                if (soundIds.containsKey(entry.getKey())) continue;
+                if (matches(name, entry.getValue())) loadSample(entry.getKey(), sample);
+            }
+        }
+        // Some resource extracts omit sounds.xml. Keep a conservative filename fallback
+        // so audio remains usable with older or incomplete imports.
+        if (soundIds.isEmpty()) {
+            List<File> files = filesUnder(new File(resources, "sfx"));
+            for (Map.Entry<String, String[]> entry : aliases.entrySet()) {
+                File best = bestMatch(files, entry.getValue());
+                if (best != null) loadSample(entry.getKey(), best);
+            }
+        }
+    }
+
+    private void loadMusicCatalog(File resources) {
+        File xml = new File(resources, "music.xml");
+        if (!xml.isFile()) xml = new File(new File(resources, "content"), "music.xml");
+        Element root = parseXml(xml);
+        if (root == null) {
+            // Fallback for nonstandard extracts: retain the real imported OGG files.
+            for (File file : filesUnder(new File(resources, "music"))) {
+                musicTracks.add(new MusicTrack(file.getName(), "music/" + relativeTo(resources, file), ""));
+            }
+            return;
+        }
+        for (Element track : children(root, "track")) {
+            String name = attr(track, "name");
+            String path = attr(track, "path");
+            String intro = attr(track, "intro");
+            if (!path.isEmpty() || !intro.isEmpty()) musicTracks.add(new MusicTrack(name, path, intro));
+        }
+    }
+
+    private static String relativeTo(File root, File file) {
+        String a = root.getAbsolutePath(), b = file.getAbsolutePath();
+        return b.startsWith(a + File.separator) ? b.substring(a.length() + 1).replace(File.separatorChar, '/') : file.getName();
+    }
+
+    private static File resolveAudio(File resources, String raw, String folder) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String p = raw.trim().replace('\\', '/');
+        while (p.startsWith("/")) p = p.substring(1);
+        if (p.contains("../")) return null;
+        File direct = new File(resources, p);
+        if (direct.isFile()) return direct;
+        File underFolder = new File(new File(resources, folder), p);
+        if (underFolder.isFile()) return underFolder;
+        File underMusic = new File(new File(resources, "music"), p);
+        if ("music".equals(folder) && underMusic.isFile()) return underMusic;
+        return null;
+    }
+
+    private void loadSample(String key, File file) {
+        if (file == null || !file.isFile() || soundIds.containsKey(key)
+                || soundFiles.containsValue(file.getAbsolutePath())) return;
+        try {
+            int id = sounds.load(file.getAbsolutePath(), 1);
+            soundIds.put(key, id);
+            soundFiles.put(key, file.getAbsolutePath());
+        } catch (RuntimeException ignored) { }
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT)
+                .replace('_', ' ').replace('-', ' ').replaceAll("[^a-z0-9 ]", " ")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    private static boolean matches(String name, String[] aliases) {
+        for (String alias : aliases) {
+            String a = normalize(alias);
+            if (!a.isEmpty() && (name.equals(a) || name.contains(a))) return true;
+        }
+        return false;
+    }
+
+    private static Map<String, String[]> soundAliases() {
+        Map<String, String[]> m = new HashMap<>();
+        m.put("shoot", new String[]{"tear fire", "tear shoot", "tear shot", "isaac tear"});
+        m.put("player_damage", new String[]{"isaac hurt", "player hurt", "hurt grunt", "baby hurt"});
+        m.put("enemy_hit", new String[]{"monster hurt", "monster hit", "enemy hit", "demon hit"});
+        m.put("enemy_death", new String[]{"monster grunt", "monster death", "enemy death", "death burst"});
+        m.put("bomb", new String[]{"bomb fuse", "bomb tick"});
+        m.put("explosion", new String[]{"bomb explosion", "explosion"});
+        m.put("pickup", new String[]{"coin pickup", "penny pickup", "key pickup", "heart pickup", "soul pickup", "pickup"});
+        m.put("item", new String[]{"item raise", "item get", "item pickup", "power up"});
+        m.put("door", new String[]{"door heavy open", "metal door open", "door open"});
+        m.put("clear", new String[]{"door heavy open", "metal door open", "door open"});
+        m.put("active_item", new String[]{"item raise", "item use"});
+        m.put("boss_jump", new String[]{"monstros lung charge", "monstro jump"});
+        m.put("boss_spit", new String[]{"monstros lung barf", "monstro spit"});
+        return m;
     }
 
     private static List<File> filesUnder(File root) {
@@ -74,25 +224,15 @@ final class GameAudio {
         }
     }
 
-    private void preload(List<File> files, String key, String... hints) {
-        File best = bestMatch(files, hints);
-        if (best == null || soundFiles.containsValue(best.getAbsolutePath())) return;
-        try {
-            int id = sounds.load(best.getAbsolutePath(), 1);
-            soundIds.put(key, id);
-            soundFiles.put(key, best.getAbsolutePath());
-        } catch (RuntimeException ignored) { }
-    }
-
     private static File bestMatch(List<File> files, String... hints) {
         File best = null;
         int bestScore = 0;
         for (File f : files) {
-            String name = f.getName().toLowerCase(Locale.ROOT).replace('_', ' ');
+            String name = normalize(f.getName());
             int score = 0;
             for (String hint : hints) {
-                String h = hint.toLowerCase(Locale.ROOT).replace('_', ' ');
-                if (name.equals(h + ".wav") || name.equals(h + ".ogg")) score += 12;
+                String h = normalize(hint);
+                if (name.equals(h + " wav") || name.equals(h + " ogg")) score += 12;
                 else if (name.contains(h)) score += Math.max(2, h.length());
             }
             if (score > bestScore) { bestScore = score; best = f; }
@@ -102,17 +242,13 @@ final class GameAudio {
 
     void play(String event) {
         if (released) return;
-        String key = event;
-        if ("player_damage".equals(event)) key = "player_damage";
-        Integer id = soundIds.get(key);
-        if (id != null) sounds.play(id, 0.8f, 0.8f, 1, 0, 1f);
+        Integer id = soundIds.get(event);
+        if (id != null) sounds.play(id, 0.85f, 0.85f, 1, 0, 1f);
     }
 
     void updateMusic(int floorNo, boolean bossActive) {
         if (released || (musicFloor == floorNo && musicBoss == bossActive)) return;
         File track = chooseMusic(floorNo, bossActive);
-        // Do not cache a failed lookup: a resource import or a later retry may make
-        // the requested track available without changing floors.
         if (track == null) return;
         musicFloor = floorNo;
         musicBoss = bossActive;
@@ -137,20 +273,36 @@ final class GameAudio {
     }
 
     private File chooseMusic(int floorNo, boolean boss) {
-        if (musicFiles.isEmpty()) return null;
-        if (boss) {
-            File bossTrack = bestMatch(musicFiles, "boss rush", "boss", "fight");
-            if (bossTrack != null) return bossTrack;
-        }
-        String[] hints = {
-            "diptera sonata", "the caves", "the depths", "the womb",
-            "cathedral", "sheol", "the chest", "dark room", "corpse", "home"
+        if (musicTracks.isEmpty()) return null;
+        String[] stageHints = {
+            "basement", "caves", "depths", "womb", "cathedral",
+            "sheol", "chest", "dark room", "corpse", "home"
         };
-        int stage = Math.min(floorNo / 2, hints.length - 1);
-        File selected = bestMatch(musicFiles, hints[stage]);
-        if (selected == null) selected = bestMatch(musicFiles, "the calm");
-        return selected;
+        String[] bossHints = {"boss", "mother", "beast", "mega satan"};
+        if (boss) {
+            for (MusicTrack t : musicTracks) {
+                if (matches(t.name, bossHints)) {
+                    File f = resolveAudio(resourcesRoot, t.path, "music");
+                    if (f != null && f.isFile()) return f;
+                }
+            }
+        }
+        String stage = stageHints[Math.min(Math.max(0, floorNo / 2), stageHints.length - 1)];
+        MusicTrack selected = null;
+        for (MusicTrack t : musicTracks) {
+            if (matches(t.name, new String[]{stage})) { selected = t; break; }
+        }
+        if (selected == null) {
+            for (MusicTrack t : musicTracks) {
+                if (matches(t.name, new String[]{"diptera sonata", "the calm", "basement"})) { selected = t; break; }
+            }
+        }
+        if (selected == null) return null;
+        File f = resolveAudio(new File(AssetStoreRootHolder.root), selected.path, "music");
+        if (f == null || !f.isFile()) f = resolveAudio(new File(AssetStoreRootHolder.root), selected.intro, "music");
+        return f != null && f.isFile() ? f : null;
     }
+
 
     private void stopMusic() {
         if (music != null) {
