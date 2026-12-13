@@ -1,6 +1,7 @@
 package com.mage.isaacnative;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -20,27 +21,69 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Game files live ONLY in the app's private storage. Players import resources extracted from their own copy.
- * Imports are staged and validated before replacing the previous working resource set.
+ * Private, player-supplied game resources. The importer keeps base resources,
+ * optional resources.fr localization data, and optional mods in one atomic install.
+ * No game data is bundled with the application.
  */
 public final class AssetStore implements Loader {
     public interface Progress { void onProgress(int files, String current); }
 
     private static final long MAX_UNCOMPRESSED_BYTES = 1024L * 1024L * 1024L;
     private static final int MAX_FILES = 100000;
+    private static final String PREFS = "isaac_settings";
+    private static final String PREF_LANGUAGE = "language";
 
+    private final File root;
     private final File gfxRoot;
+    private final File frenchGfxRoot;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
+    private final String language;
 
-    public AssetStore(Context c) { gfxRoot = gfxRoot(c); }
+    public AssetStore(Context c) {
+        root = resRoot(c);
+        // Keep compatibility with the earlier working import format (res/gfx).
+        File modern = new File(new File(root, "resources"), "gfx");
+        gfxRoot = modern.isDirectory() ? modern : new File(root, "gfx");
+        frenchGfxRoot = new File(new File(root, "resources.fr"), "gfx");
+        language = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_LANGUAGE, "en");
+    }
 
     static File resRoot(Context c) { return new File(c.getFilesDir(), "res"); }
-    static File gfxRoot(Context c) { return new File(resRoot(c), "gfx"); }
-    public static boolean isReady(Context c) { return new File(resRoot(c), "ready.txt").exists(); }
+    static File gfxRoot(Context c) { return new File(new File(resRoot(c), "resources"), "gfx"); }
+    public static boolean isReady(Context c) { return new File(resRoot(c), "ready.txt").isFile(); }
 
-    public static void clear(Context c) {
-        deleteRec(resRoot(c));
+    public static void setLanguage(Context c, String code) {
+        String safe = "fr".equalsIgnoreCase(code) ? "fr" : "en";
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(PREF_LANGUAGE, safe).apply();
     }
+
+    public static String getLanguage(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_LANGUAGE, "en");
+    }
+
+    public static File getResourceFile(Context c, String relativePath, boolean localized) {
+        String p = safeRelative(relativePath);
+        if (p == null) return null;
+        File base = resRoot(c);
+        if (localized && "fr".equals(getLanguage(c))) {
+            File fr = new File(new File(base, "resources.fr"), p);
+            if (fr.isFile()) return fr;
+        }
+        File standard = new File(new File(base, "resources"), p);
+        if (standard.isFile()) return standard;
+        // Compatibility with imports created by the earlier prototype.
+        File legacy = new File(base, p);
+        return legacy.isFile() ? legacy : null;
+    }
+
+    public static File getModsDirectory(Context c) {
+        return new File(resRoot(c), "mods");
+    }
+
+    public static void clear(Context c) { deleteRec(resRoot(c)); }
 
     private static void deleteRec(File f) {
         if (f == null || !f.exists()) return;
@@ -49,41 +92,60 @@ public final class AssetStore implements Loader {
         f.delete();
     }
 
-    // ---- reading -----------------------------------------------------------------
+    private static String safeRelative(String raw) {
+        if (raw == null) return null;
+        String p = raw.replace('\\\\', '/');
+        if (p.startsWith("/") || p.matches("^[a-zA-Z]:.*")) return null;
+        String[] parts = p.split("/");
+        for (String part : parts) if ("..".equals(part)) return null;
+        return p;
+    }
+
+    private File findGfx(String path) {
+        String p = Anm2.normPath(path);
+        if ("fr".equals(language)) {
+            File localized = new File(frenchGfxRoot, p);
+            if (localized.isFile()) return localized;
+        }
+        File normal = new File(gfxRoot, p);
+        return normal.isFile() ? normal : null;
+    }
+
+    // ---- resource loading ------------------------------------------------------------
 
     public Bitmap bitmap(String path) {
         String p = Anm2.normPath(path);
-        Bitmap b = bitmaps.get(p);
-        if (b == null && !bitmaps.containsKey(p)) {
-            File f = new File(gfxRoot, p);
-            if (f.exists()) {
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inScaled = false;
-                o.inPreferredConfig = Bitmap.Config.ARGB_8888;
-                b = BitmapFactory.decodeFile(f.getPath(), o);
-            }
-            bitmaps.put(p, b);
+        if (bitmaps.containsKey(p)) return bitmaps.get(p);
+        File f = findGfx(p);
+        Bitmap b = null;
+        if (f != null) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inScaled = false;
+            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            b = BitmapFactory.decodeFile(f.getPath(), o);
         }
+        bitmaps.put(p, b);
         return b;
     }
 
     @Override
     public Anm2 anm2(String name) throws Exception {
         String p = Anm2.normPath(name);
+        File f = findGfx(p);
+        if (f == null) throw new IOException("Missing animation resource: " + p);
         int slash = p.lastIndexOf('/');
         String base = slash < 0 ? "" : p.substring(0, slash);
-        File f = new File(gfxRoot, p);
         try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
             return Anm2.parse(in, base);
         }
     }
 
-    // ---- importing -----------------------------------------------------------------
+    // ---- importing --------------------------------------------------------------------
 
     /**
-     * Extracts resources/gfx/** and resources/font/** into a temporary directory.
-     * The old installation is replaced only after the new archive has been fully read
-     * and validated, so a corrupt or unrelated ZIP cannot destroy a working import.
+     * Imports every file beneath resources/, resources.fr/, and mods/ from the selected
+     * ZIP. The archive is staged and validated before replacing the previous install.
+     * Expected layout: resources/gfx/...; optional resources.fr/... and mods/<mod>/....
      */
     public static int importZip(Context c, Uri uri, Progress cb) throws IOException {
         if (uri == null) throw new IOException("No ZIP file was selected.");
@@ -97,8 +159,10 @@ public final class AssetStore implements Loader {
             throw new IOException("Could not create temporary import folder.");
         }
 
-        int count = 0;
+        int fileCount = 0;
         int gfxCount = 0;
+        int frenchCount = 0;
+        int modCount = 0;
         long totalBytes = 0;
         String stageCanon = stage.getCanonicalPath() + File.separator;
 
@@ -108,26 +172,31 @@ public final class AssetStore implements Loader {
             try (InputStream raw = opened;
                  ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw, 1 << 16))) {
                 byte[] buf = new byte[1 << 16];
-                ZipEntry e;
-                while ((e = zin.getNextEntry()) != null) {
-                    if (e.isDirectory()) continue;
-                    if (++count > MAX_FILES) throw new IOException("ZIP contains too many files.");
+                ZipEntry entry;
+                while ((entry = zin.getNextEntry()) != null) {
+                    if (entry.isDirectory()) continue;
+                    if (++fileCount > MAX_FILES) throw new IOException("ZIP contains too many files.");
 
-                    String name = e.getName().replace('\\', '/').toLowerCase(Locale.ROOT);
-                    if (!name.startsWith("resources/")) continue;
-                    String rel = name.substring("resources/".length());
-                    boolean isGfx = rel.startsWith("gfx/");
-                    boolean isFont = rel.startsWith("font/");
-                    if (!isGfx && !isFont) continue;
+                    String original = entry.getName().replace('\\\\', '/');
+                    String normalized = original.toLowerCase(Locale.ROOT);
+                    String prefix;
+                    if (normalized.startsWith("resources/")) prefix = "resources/";
+                    else if (normalized.startsWith("resources.fr/")) prefix = "resources.fr/";
+                    else if (normalized.startsWith("mods/")) prefix = "mods/";
+                    else continue;
 
-                    File out = new File(stage, rel);
-                    String canon = out.getCanonicalPath();
-                    if (!canon.startsWith(stageCanon)) {
-                        throw new IOException("Unsafe path in ZIP: " + e.getName());
+                    String relative = safeRelative(normalized);
+                    if (relative == null || relative.isEmpty()) {
+                        throw new IOException("Unsafe path in ZIP: " + original);
+                    }
+                    File out = new File(stage, relative);
+                    String canonical = out.getCanonicalPath();
+                    if (!canonical.startsWith(stageCanon)) {
+                        throw new IOException("Unsafe path in ZIP: " + original);
                     }
                     File parent = out.getParentFile();
                     if (parent != null && !parent.mkdirs() && !parent.isDirectory()) {
-                        throw new IOException("Could not create folder for " + rel);
+                        throw new IOException("Could not create folder for " + relative);
                     }
 
                     try (OutputStream os = new FileOutputStream(out)) {
@@ -136,25 +205,29 @@ public final class AssetStore implements Loader {
                             if (n == 0) continue;
                             totalBytes += n;
                             if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
-                                throw new IOException("Extracted resources exceed the 1 GiB safety limit.");
+                                throw new IOException("Extracted data exceeds the 1 GiB safety limit.");
                             }
                             os.write(buf, 0, n);
                         }
                     }
-                    if (isGfx) gfxCount++;
-                    if (cb != null && ((gfxCount + count) % 50 == 0)) cb.onProgress(gfxCount, rel);
+
+                    if (normalized.startsWith("resources/gfx/")) gfxCount++;
+                    else if (normalized.startsWith("resources.fr/")) frenchCount++;
+                    else if (prefix.equals("mods/")) modCount++;
+                    if (cb != null && fileCount % 50 == 0) cb.onProgress(fileCount, relative);
                 }
             }
 
             if (gfxCount == 0) {
-                throw new IOException("No resources/gfx files found. Select the ZIP containing the extracted resources/ folder.");
+                throw new IOException("No resources/gfx files found. Choose the ZIP containing your extracted base resources.");
             }
 
             try (OutputStream os = new FileOutputStream(new File(stage, "ready.txt"))) {
-                os.write(("files=" + gfxCount + "\n").getBytes("UTF-8"));
+                String summary = "files=" + fileCount + "\\nbase_gfx=" + gfxCount
+                        + "\\nfrench_files=" + frenchCount + "\\nmod_files=" + modCount + "\\n";
+                os.write(summary.getBytes("UTF-8"));
             }
 
-            // Same-filesystem renames keep the previous import recoverable until the new one is in place.
             boolean hadOld = root.exists();
             if (hadOld && !root.renameTo(backup)) {
                 throw new IOException("Could not preserve the previous imported resources.");
@@ -164,7 +237,7 @@ public final class AssetStore implements Loader {
                 throw new IOException("Could not activate the new resources. Your previous import was preserved.");
             }
             deleteRec(backup);
-            return gfxCount;
+            return fileCount;
         } catch (IOException | RuntimeException ex) {
             deleteRec(stage);
             if (!root.exists() && backup.exists()) backup.renameTo(root);
