@@ -155,6 +155,8 @@ final class GameAudio {
         }
     }
 
+    boolean isReleased() { return released; }
+
     void release() {
         if (released) return;
         released = true;
