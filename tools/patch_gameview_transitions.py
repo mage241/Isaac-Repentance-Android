@@ -152,11 +152,13 @@ if "audio.updateMusic(game.floorNo, game.bossActive())" not in s:
     raise SystemExit("Audio integration verification failed")
 if "transitionFrames = 24;" not in s or "detectRoomTransition();" not in s:
     raise SystemExit("Room camera slide verification failed")
+if "float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);" not in s:
+    raise SystemExit("Full-screen camera scaling verification failed")
 # Fill the entire landscape display. The previous non-transition branch drew the
 # 468x312 room bitmap at native pixel size (top-left corner), ignoring the scale.
 s = s.replace(
     "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
-    "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
+    "float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
     1
 )
 old_plain = "            c.drawBitmap(sceneBitmap, ox, oy, null);"
