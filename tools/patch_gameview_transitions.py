@@ -152,5 +152,21 @@ if "audio.updateMusic(game.floorNo, game.bossActive())" not in s:
     raise SystemExit("Audio integration verification failed")
 if "transitionFrames = 24;" not in s or "detectRoomTransition();" not in s:
     raise SystemExit("Room camera slide verification failed")
+# Fill the entire landscape display. The previous non-transition branch drew the
+# 468x312 room bitmap at native pixel size (top-left corner), ignoring the scale.
+s = s.replace(
+    "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
+    "float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
+    1
+)
+old_plain = "            c.drawBitmap(sceneBitmap, ox, oy, null);"
+new_plain = """            RectF fullScene = new RectF(ox, oy, ox + Game.ROOM_W * s, oy + Game.ROOM_H * s);
+            c.drawBitmap(sceneBitmap, null, fullScene, null);"""
+if old_plain not in s:
+    raise SystemExit("Native-size scene draw anchor not found")
+s = s.replace(old_plain, new_plain, 1)
+if "import android.graphics.RectF;\\n" not in s:
+    s = s.replace("import android.graphics.Matrix;\\n", "import android.graphics.Matrix;\\nimport android.graphics.RectF;\\n", 1)
+
 p.write_text(s)
 print("Integrated XML-catalog audio playback and 24-frame room camera slides into save-aware GameView.")
