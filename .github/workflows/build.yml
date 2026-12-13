@@ -156,6 +156,10 @@ jobs:
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         run: python3 tools/add_menu_transitions.py
 
+      - name: Integrate imported audio and room camera transitions
+        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        run: python3 tools/patch_gameview_transitions.py
+
       - name: Upload unpacked source for inspection
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
