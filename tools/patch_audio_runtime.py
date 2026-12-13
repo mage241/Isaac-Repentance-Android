@@ -48,9 +48,16 @@ s = once(s, """                    if (newRun) {
                         host.playUiSound("ui_confirm");
                         host.startRun(i, false);
                     }""", "slot confirm")
-s = once(s, """                if (r.minus.hit(x, y)) { r.chg.c(-1); save.saveSettings(settings); delSure = eraseSure = false; return; }
-                if (r.plus.hit(x, y)) { r.chg.c(1); save.saveSettings(settings); delSure = eraseSure = false; return; }""", """                if (r.minus.hit(x, y)) { r.chg.c(-1); save.saveSettings(settings); host.setAudioVolumes(settings.musicVol, settings.sfxVol); host.playUiSound("ui_select"); delSure = eraseSure = false; return; }
-                if (r.plus.hit(x, y)) { r.chg.c(1); save.saveSettings(settings); host.setAudioVolumes(settings.musicVol, settings.sfxVol); host.playUiSound("ui_select"); delSure = eraseSure = false; return; }""", "live volume changes")
+legacy_volume_anchor = """                if (r.minus.hit(x, y)) { r.chg.c(-1); save.saveSettings(settings); delSure = eraseSure = false; return; }
+                if (r.plus.hit(x, y)) { r.chg.c(1); save.saveSettings(settings); delSure = eraseSure = false; return; }"""
+if legacy_volume_anchor in s:
+    s = once(s, legacy_volume_anchor, """                if (r.minus.hit(x, y)) { r.chg.c(-1); save.saveSettings(settings); host.setAudioVolumes(settings.musicVol, settings.sfxVol); host.playUiSound("ui_select"); delSure = eraseSure = false; return; }
+                if (r.plus.hit(x, y)) { r.chg.c(1); save.saveSettings(settings); host.setAudioVolumes(settings.musicVol, settings.sfxVol); host.playUiSound("ui_select"); delSure = eraseSure = false; return; }""", "legacy live volume changes")
+elif "private void changeVolume(boolean music, int delta)" in s and "host.setAudioVolumes(settings.musicVol, settings.sfxVol);" in s:
+    # The original-asset options screen already applies audio volume changes directly.
+    pass
+else:
+    raise SystemExit("Audio integration anchor missing: no recognized live volume handler")
 p.write_text(s)
 
 p = ROOT / "MainActivity.java"
