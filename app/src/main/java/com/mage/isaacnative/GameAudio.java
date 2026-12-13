@@ -39,15 +39,15 @@ final class GameAudio {
         File sfxRoot = AssetStore.audioDirectory(context, "sfx");
         List<File> sfx = filesUnder(sfxRoot);
         preload(sfx, "shoot", "tear fire", "tear_fire", "shoot", "bullet shot");
-        preload(sfx, "player_damage", "player damage", "playerdamage", "hurt player", "player hit");
+        preload(sfx, "player_damage", "hurt grunt", "hurt 1", "hurt 2", "baby hurt");
         preload(sfx, "enemy_hit", "monster hit", "enemy hit", "demon hit", "blood hit");
         preload(sfx, "enemy_death", "monster death", "enemy death", "death burst", "death");
         preload(sfx, "bomb", "bomb fuse", "bomb");
         preload(sfx, "explosion", "explosion", "bomb explosion");
-        preload(sfx, "pickup", "soul pickup", "coin pickup", "pickup", "collect");
+        preload(sfx, "pickup", "soulpickup", "penny pickup", "key pickup", "pickup penny");
         preload(sfx, "item", "item raise", "item_raise", "power up");
-        preload(sfx, "door", "door open", "door");
-        preload(sfx, "clear", "room clear", "clear");
+        preload(sfx, "door", "door heavy open", "metaldooropen", "door open");
+        preload(sfx, "clear", "door heavy open", "metaldooropen");
 
         musicFiles.addAll(filesUnder(AssetStore.audioDirectory(context, "music")));
     }
@@ -138,7 +138,7 @@ final class GameAudio {
             if (bossTrack != null) return bossTrack;
         }
         String[] hints = {
-            "diptera sonata basement", "the cellar layer", "the caves layer", "catacombs layer",
+            "diptera sonata", "the cellar layer", "the caves layer", "catacombs layer",
             "the depths layer", "the womb layer", "cathedral layer", "sheol layer"
         };
         int stage = Math.min(floorNo / 2, hints.length - 1);
