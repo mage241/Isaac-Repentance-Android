@@ -49,6 +49,7 @@ public final class Game {
         {"6", "collectibles_006_numberone.png", "NUMBER ONE", "TEARS UP"},
         {"7", "collectibles_007_bloodofthemartyr.png", "BLOOD OF THE MARTYR", "DAMAGE UP"},
         {"12", "collectibles_012_magicmushroom.png", "MAGIC MUSHROOM", "ALL STATS UP"},
+        {"13", "collectibles_013_thevirus.png", "THE VIRUS", "POISON TOUCH"},
         {"14", "collectibles_014_roidrage.png", "ROID RAGE", "SPEED UP"},
         {"15", "collectibles_015_heart.png", "A HEART", "HP UP"},
         {"16", "collectibles_016_rawliver.png", "RAW LIVER", "HP UP"},
@@ -63,6 +64,8 @@ public final class Game {
         {"27", "collectibles_027_woodenspoon.png", "WOODEN SPOON", "SPEED UP"},
         {"28", "collectibles_028_thebelt.png", "THE BELT", "SPEED UP"},
         {"32", "collectibles_032_wirecoathanger.png", "WIRE COAT HANGER", "TEARS UP"},
+        {"53", "collectibles_053_magneto.png", "MAGNETO", "PICKUP MAGNET"},
+        {"74", "collectibles_074_aquarter.png", "A QUARTER", "25 COINS"},
         {"51", "collectibles_051_pentagram.png", "PENTAGRAM", "DAMAGE UP"},
         {"45", "collectibles_045_yumheart.png", "YUM HEART", "ACTIVE ITEM"},
     };
@@ -766,7 +769,12 @@ public final class Game {
             e.x = Math.max(FLOOR_X0 + 6, Math.min(FLOOR_X1 - 6, e.x));
             e.y = Math.max(FLOOR_Y0 + 6, Math.min(FLOOR_Y1 - 2, e.y));
 
-            if (!e.hidden && !dead && Math.hypot(px - e.x, (py - 6) - e.y) < e.r + 7) {
+            float contactDistance = (float) Math.hypot(px - e.x, (py - 6) - e.y);
+            if (owned.contains(13) && !e.hidden && e.hp > 0 && contactDistance < e.r + 16
+                    && e.t % 30 == 0 && !e.invuln) {
+                damageEnemy(e, 1.5f);
+            }
+            if (!e.hidden && !dead && contactDistance < e.r + 7) {
                 hurtPlayer(2);
                 if (invuln == 60) { float m = (float) Math.max(1, Math.hypot(px - e.x, py - e.y)); vx += (px - e.x) / m * 4; vy += (py - e.y) / m * 4; }
             }
@@ -835,6 +843,15 @@ public final class Game {
             Pickup p = it.next();
             p.a.update(1f);
             if (p.taken) { if (p.a.finished) it.remove(); continue; }
+            if (owned.contains(53)) {
+                float dx = px - p.x, dy = py - p.y;
+                float distance = (float) Math.hypot(dx, dy);
+                if (distance < 112f && distance > 14f) {
+                    float pull = Math.min(2.2f, 0.9f + (112f - distance) * 0.018f);
+                    p.x += dx / distance * pull;
+                    p.y += dy / distance * pull;
+                }
+            }
             if (Math.hypot(px - p.x, py - p.y) < 14) {
                 boolean ok = true;
                 switch (p.type) {
@@ -868,6 +885,7 @@ public final class Game {
             case 6: tearDelay *= 0.6f; tearLife = (int) (tearLife * 0.75f); break;
             case 7: dmg += 1f; break;
             case 12: maxHp += 2; hp += 2; dmg *= 1.3f; speed += 0.2f; break;
+            case 13: speed += 0.2f; break;
             case 14: speed += 0.35f; tearLife += 6; break;
             case 15: case 22: case 23: case 24: case 25: case 26: maxHp += 2; hp += 2; break;
             case 16: maxHp += 4; hp += 4; break;
@@ -876,6 +894,8 @@ public final class Game {
             case 19: bombs = Math.min(99, bombs + 10); break;
             case 27: case 28: speed += 0.3f; break;
             case 32: tearDelay *= 0.8f; break;
+            case 53: /* pickup attraction is applied while owned */ break;
+            case 74: coins = Math.min(99, coins + 25); break;
             case 51: dmg += 1f; break;
             case 45: activeItem = 45; charge = 4; break;
         }
