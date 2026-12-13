@@ -878,6 +878,21 @@ public final class Game {
             v.type=p.type; v.x=p.x; v.y=p.y; v.taken=p.taken;
             state.pickups[i]=v;
         }
+        state.activeBombs = new RunState.BombState[bombList.size()];
+        for (int i = 0; i < bombList.size(); i++) {
+            BombE b = bombList.get(i);
+            RunState.BombState v = new RunState.BombState();
+            v.x=b.x; v.y=b.y; v.fuse=b.fuse;
+            state.activeBombs[i]=v;
+        }
+        state.tears = new RunState.TearState[tears.size()];
+        for (int i = 0; i < tears.size(); i++) {
+            PTear t = tears.get(i);
+            RunState.TearState v = new RunState.TearState();
+            v.x=t.x; v.y=t.y; v.vx=t.vx; v.vy=t.vy; v.h=t.h;
+            v.dmg=t.dmg; v.age=t.age; v.life=t.life; v.enemy=t.enemy; v.pop=t.pop;
+            state.tears[i]=v;
+        }
         return state;
     }
 
@@ -923,6 +938,27 @@ public final class Game {
             if (v == null) continue;
             addPickup(v.type, v.x, v.y, false);
             pickups.get(pickups.size()-1).taken = v.taken;
+        }
+        if (state.activeBombs != null) for (RunState.BombState v : state.activeBombs) {
+            if (v == null) continue;
+            BombE b = new BombE();
+            b.x=v.x; b.y=v.y; b.fuse=v.fuse;
+            b.a=inst("004.000_bomb.anm2", "Pulse");
+            bombList.add(b);
+        }
+        if (state.tears != null) for (RunState.TearState v : state.tears) {
+            if (v == null) continue;
+            PTear t = new PTear();
+            t.x=v.x; t.y=v.y; t.vx=v.vx; t.vy=v.vy; t.h=v.h;
+            t.dmg=v.dmg; t.age=v.age; t.life=v.life; t.enemy=v.enemy; t.pop=v.pop;
+            if (t.enemy) {
+                t.a=inst("009.004_tear projectile.anm2", "RegularTear4");
+            } else {
+                int variant=Math.max(1, Math.min(13, 3 + Math.round(t.dmg / 1.5f)));
+                t.a=inst("002.000_tear.anm2", "RegularTear" + variant);
+                t.a.paused=true;
+            }
+            tears.add(t);
         }
         if (cur.pedestalItem >= 0 && !cur.pedestalTaken) {
             pedestal = inst("005.100_collectible.anm2", "Idle");
