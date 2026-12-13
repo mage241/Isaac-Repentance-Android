@@ -50,9 +50,18 @@ public final class Game {
         {"7", "collectibles_007_bloodofthemartyr.png", "BLOOD OF THE MARTYR", "DAMAGE UP"},
         {"12", "collectibles_012_magicmushroom.png", "MAGIC MUSHROOM", "ALL STATS UP"},
         {"14", "collectibles_014_roidrage.png", "ROID RAGE", "SPEED UP"},
+        {"15", "collectibles_015_heart.png", "A HEART", "HP UP"},
+        {"16", "collectibles_016_rawliver.png", "RAW LIVER", "HP UP"},
+        {"17", "collectibles_017_skeletonkey.png", "SKELETON KEY", "99 KEYS"},
+        {"18", "collectibles_018_adollar.png", "A DOLLAR", "99 COINS"},
+        {"19", "collectibles_019_boom.png", "BOOM", "BOMB UP"},
         {"22", "collectibles_022_lunch.png", "LUNCH", "HP UP"},
         {"23", "collectibles_023_dinner.png", "DINNER", "HP UP"},
+        {"24", "collectibles_024_dessert.png", "DESSERT", "HP UP"},
         {"25", "collectibles_025_breakfast.png", "BREAKFAST", "HP UP"},
+        {"26", "collectibles_026_rottenmeat.png", "ROTTEN MEAT", "HP UP"},
+        {"27", "collectibles_027_woodenspoon.png", "WOODEN SPOON", "SPEED UP"},
+        {"28", "collectibles_028_thebelt.png", "THE BELT", "SPEED UP"},
         {"32", "collectibles_032_wirecoathanger.png", "WIRE COAT HANGER", "TEARS UP"},
         {"51", "collectibles_051_pentagram.png", "PENTAGRAM", "DAMAGE UP"},
         {"45", "collectibles_045_yumheart.png", "YUM HEART", "ACTIVE ITEM"},
@@ -860,7 +869,12 @@ public final class Game {
             case 7: dmg += 1f; break;
             case 12: maxHp += 2; hp += 2; dmg *= 1.3f; speed += 0.2f; break;
             case 14: speed += 0.35f; tearLife += 6; break;
-            case 22: case 23: case 25: maxHp += 2; hp += 2; break;
+            case 15: case 22: case 23: case 24: case 25: case 26: maxHp += 2; hp += 2; break;
+            case 16: maxHp += 4; hp += 4; break;
+            case 17: keys = Math.min(99, keys + 99); break;
+            case 18: coins = Math.min(99, coins + 99); break;
+            case 19: bombs = Math.min(99, bombs + 10); break;
+            case 27: case 28: speed += 0.3f; break;
             case 32: tearDelay *= 0.8f; break;
             case 51: dmg += 1f; break;
             case 45: activeItem = 45; charge = 4; break;
