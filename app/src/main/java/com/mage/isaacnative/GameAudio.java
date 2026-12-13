@@ -74,29 +74,26 @@ final class GameAudio {
         loadMusicCatalog(resources);
     }
 
-    private static Element child(Element parent, String tag) {
-        if (parent == null) return null;
-        NodeList list = parent.getChildNodes();
-        for (int i = 0; i < list.getLength(); i++) {
-            Node n = list.item(i);
-            if (n instanceof Element && tag.equals(((Element) n).getTagName())) return (Element) n;
-        }
-        return null;
-    }
-
     private static List<Element> children(Element parent, String tag) {
         List<Element> out = new ArrayList<>();
         if (parent == null) return out;
         NodeList list = parent.getChildNodes();
         for (int i = 0; i < list.getLength(); i++) {
             Node n = list.item(i);
-            if (n instanceof Element && tag.equals(((Element) n).getTagName())) out.add((Element) n);
+            if (n instanceof Element && tag.equalsIgnoreCase(((Element) n).getTagName())) out.add((Element) n);
         }
         return out;
     }
 
     private static String attr(Element e, String name) {
-        return e == null ? "" : e.getAttribute(name).trim();
+        if (e == null) return "";
+        if (e.hasAttribute(name)) return e.getAttribute(name).trim();
+        org.w3c.dom.NamedNodeMap attrs = e.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Node n = attrs.item(i);
+            if (name.equalsIgnoreCase(n.getNodeName())) return n.getNodeValue().trim();
+        }
+        return "";
     }
 
     private static Element parseXml(File file) {
@@ -133,9 +130,11 @@ final class GameAudio {
         }
         // Some resource extracts omit sounds.xml. Keep a conservative filename fallback
         // so audio remains usable with older or incomplete imports.
-        if (soundIds.isEmpty()) {
-            List<File> files = filesUnder(new File(resources, "sfx"));
-            for (Map.Entry<String, String[]> entry : aliases.entrySet()) {
+        // Always fill gaps from the real imported SFX directory. A partially matching
+        // sounds.xml must not prevent the remaining gameplay events from getting audio.
+        List<File> files = filesUnder(new File(resources, "sfx"));
+        for (Map.Entry<String, String[]> entry : aliases.entrySet()) {
+            if (!soundIds.containsKey(entry.getKey())) {
                 File best = bestMatch(files, entry.getValue());
                 if (best != null) loadSample(entry.getKey(), best);
             }
@@ -149,7 +148,8 @@ final class GameAudio {
         if (root == null) {
             // Fallback for nonstandard extracts: retain the real imported OGG files.
             for (File file : filesUnder(new File(resources, "music"))) {
-                musicTracks.add(new MusicTrack(file.getName(), "music/" + relativeTo(resources, file), ""));
+                // relativeTo already includes the leading "music/" directory.
+                musicTracks.add(new MusicTrack(file.getName(), relativeTo(resources, file), ""));
             }
             return;
         }
@@ -158,6 +158,18 @@ final class GameAudio {
             String path = attr(track, "path");
             String intro = attr(track, "intro");
             if (!path.isEmpty() || !intro.isEmpty()) musicTracks.add(new MusicTrack(name, path, intro));
+        }
+        // Some Repentance+ exports omit or partially populate music.xml. Add any
+        // imported OGG tracks not already listed so the game still has real music.
+        Set<String> known = new HashSet<>();
+        for (MusicTrack t : musicTracks) {
+            if (!t.path.isEmpty()) known.add(t.path.toLowerCase(Locale.ROOT));
+            if (!t.intro.isEmpty()) known.add(t.intro.toLowerCase(Locale.ROOT));
+        }
+        for (File file : filesUnder(new File(resources, "music"))) {
+            String relative = relativeTo(resources, file);
+            if (known.add(relative.toLowerCase(Locale.ROOT)))
+                musicTracks.add(new MusicTrack(file.getName(), relative, ""));
         }
     }
 
@@ -323,6 +335,7 @@ final class GameAudio {
                 if (matches(t.name, new String[]{"diptera sonata", "the calm", "basement"})) { selected = t; break; }
             }
         }
+        if (selected == null && !musicTracks.isEmpty()) selected = musicTracks.get(0);
         if (selected == null) return null;
         File f = resolveAudio(resourcesRoot, selected.path, "music");
         if (f == null || !f.isFile()) f = resolveAudio(resourcesRoot, selected.intro, "music");
