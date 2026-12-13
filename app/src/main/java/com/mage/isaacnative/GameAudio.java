@@ -127,8 +127,9 @@ final class GameAudio {
         m.put("player_death", new int[]{217});         // ISAAC_DIES
         m.put("enemy_death", new int[]{28, 30});       // DEATH_BURST_LARGE / SMALL
         m.put("explosion", new int[]{182, 183, 184});  // BOSS1_EXPLOSIONS / weak / strong
-        m.put("pickup_coin", new int[]{199, 232, 234}); // dime / nickel / penny
+        m.put("pickup_coin", new int[]{234});          // V2/Pickup_Penny_02.wav
         m.put("pickup_key", new int[]{58});            // KEYPICKUP_GAUNTLET
+        m.put("pickup_heart", new int[]{212});         // heartin.wav
         m.put("item", new int[]{128, 129, 130});       // POWERUP1 / 2 / 3
         m.put("door", new int[]{36});                  // DOOR_HEAVY_OPEN
         m.put("rock_break", new int[]{137});           // ROCK_CRUMBLE
@@ -180,16 +181,6 @@ final class GameAudio {
                 catch (NumberFormatException ignored) { id = -1; }
                 if (!path.isEmpty() || !intro.isEmpty()) musicTracks.add(new MusicTrack(id, name, path, intro));
             }
-        }
-        Set<String> known = new HashSet<>();
-        for (MusicTrack track : musicTracks) {
-            if (!track.path.isEmpty()) known.add(normalizePath(track.path));
-            if (!track.intro.isEmpty()) known.add(normalizePath(track.intro));
-        }
-        for (File file : filesUnder(new File(resources, "music"))) {
-            String relative = relativeTo(resources, file);
-            if (known.add(normalizePath(relative)))
-                musicTracks.add(new MusicTrack(-1, file.getName(), relative, ""));
         }
     }
 
@@ -285,49 +276,31 @@ final class GameAudio {
         return file != null && file.isFile() ? file : null;
     }
 
-    private File chooseMenuMusic() {
-        // Repentance title-screen loop is track 63; 61 is the older base-game theme.
-        for (int preferredId : new int[]{63, 61}) {
-            for (MusicTrack track : musicTracks) {
-                if (track.id == preferredId) {
-                    File file = trackFile(track);
-                    if (file != null) return file;
-                }
+    private File trackById(int id) {
+        for (MusicTrack track : musicTracks) {
+            if (track.id == id) {
+                File file = trackFile(track);
+                if (file != null) return file;
             }
         }
         return null;
+    }
+
+    private File chooseMenuMusic() {
+        // Exact Repentance title-screen entry from music.xml; no older-theme or filename fallback.
+        return trackById(63);
     }
 
     private File chooseGameMusic(int floorNo, boolean boss) {
-        if (musicTracks.isEmpty()) return null;
-        if (boss) {
-            for (MusicTrack track : musicTracks) {
-                if (hasAny(track.name + " " + track.path, "boss", "monstro", "mother", "beast", "mega satan")) {
-                    File file = trackFile(track);
-                    if (file != null) return file;
-                }
-            }
-        }
-        String[] stages = {"basement", "caves", "depths", "womb", "cathedral",
-                "sheol", "chest", "dark room", "corpse", "home"};
-        String stage = stages[Math.min(Math.max(0, floorNo / 2), stages.length - 1)];
-        for (MusicTrack track : musicTracks) {
-            if (hasAny(track.name + " " + track.path, stage)) {
-                File file = trackFile(track);
-                if (file != null) return file;
-            }
-        }
-        return null;
+        // These are the exact main-progression track IDs in Repentance music.xml.
+        if (boss) return trackById(9); // generic boss fight
+        int[] stageTrackIds = {1, 2, 3, 7, 10, 11, 13, 12, 107, 112};
+        int stageIndex = Math.min(Math.max(0, floorNo / 2), stageTrackIds.length - 1);
+        return trackById(stageTrackIds[stageIndex]);
     }
 
     private File chooseDeathMusic() {
-        for (MusicTrack track : musicTracks) {
-            if (hasAny(track.name + " " + track.path, "game over", "death screen", "last will")) {
-                File file = trackFile(track);
-                if (file != null) return file;
-            }
-        }
-        return null;
+        return trackById(8); // Game Over
     }
 
     void setVolumes(int music, int sfx) {
