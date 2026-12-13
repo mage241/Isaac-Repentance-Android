@@ -40,8 +40,9 @@ final class GameAudio {
     private Runnable fadeRunnable;
     private String musicKey = "";
     private int musicFloor = -1;
-    private boolean musicBoss, musicDeath, released, paused, muted;
-    private int masterVolume = 10, musicVolume = 5, sfxVolume = 5;
+    private boolean musicBoss, musicDeath;
+    private volatile boolean released, paused, muted;
+    private volatile int masterVolume = 10, musicVolume = 5, sfxVolume = 5;
     private long lastShootNs;
 
     private static final class MusicTrack {
@@ -60,7 +61,7 @@ final class GameAudio {
                 .build();
         sounds = new SoundPool.Builder().setMaxStreams(24).setAudioAttributes(sfxAttrs).build();
         sounds.setOnLoadCompleteListener((pool, sampleId, status) -> {
-            if (status == 0) readySoundIds.add(sampleId);
+            if (!released && status == 0) readySoundIds.add(sampleId);
         });
         resourcesRoot = new File(AssetStore.resRoot(context), "resources");
         loadSoundCatalog(resourcesRoot);
