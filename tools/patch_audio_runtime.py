@@ -400,7 +400,7 @@ s = once(s, """        if (paused) {
             drawOverlayButton(c, quitBtn, game.dead ? "QUIT TO TITLE" : "SAVE AND QUIT");
         }""",
 """        if (pauseOverlayVisible) drawPauseOverlay(c);""", "replace generic pause panel")
-const helpers = """    private void drawPauseOverlay(Canvas c) {
+helpers = """    private void drawPauseOverlay(Canvas c) {
         layoutPause();
         float s = pauseMenuScale, ox = pauseMenuOx, oy = pauseMenuOy;
         float frames = updatePauseAnimations();
