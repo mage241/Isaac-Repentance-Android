@@ -294,9 +294,11 @@ public final class Game {
         if (r.type == Floor.NORMAL && stageRoomCatalog != null && stageRoomCatalog.size() > 0) {
             boolean[] requiredDoors = new boolean[4];
             for (int d = 0; d < 4; d++) requiredDoors[d] = floor.neighbor(r, d) != null;
+            boolean originalTemplateSelected = false;
             for (int attempt = 0; attempt < 8 && r.spawns.isEmpty(); attempt++) {
                 StageRoomCatalog.Template template = stageRoomCatalog.chooseDefault(rnd, requiredDoors);
                 if (template == null) break;
+                originalTemplateSelected = true;
                 for (StageRoomCatalog.Spawn spawn : template.spawns) {
                     StageRoomCatalog.Entity entity = chooseRoomEntity(spawn.entities);
                     if (entity == null) continue;
@@ -308,7 +310,10 @@ public final class Game {
                     if (!rockCell(r, x, y)) r.spawns.add(new float[]{type, x, y});
                 }
             }
-            if (!r.spawns.isEmpty()) return;
+            // If an original STB template was available, honor it even when its
+            // entities are not implemented yet. Do not silently replace an authored
+            // empty/unsupported room with invented rocks and random enemies.
+            if (originalTemplateSelected) return;
         }
         // Fallback rooms have procedural rocks; rooms populated from original STB data do not
         // receive invented obstacles that would contradict their authored spawn layout.
