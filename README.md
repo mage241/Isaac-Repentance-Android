@@ -24,6 +24,45 @@ The importer stores the supported trees privately in the app, validates paths an
 
 **Not supported:** the original Isaac Lua mod API, Lua scripts, custom gameplay code, or full XML-driven additions/replacements. Other imported resource files are retained, but the current prototype does not yet interpret all of them.
 
+## Custom character mods (experimental)
+
+Enabled mods can provide a selectable character with a `character.xml` file at the root of the mod folder. The character animation must be stored under that mod's `resources/gfx/` directory and use the player animation names expected by this prototype.
+
+Example mod layout:
+
+```text
+MyKnightMod/
+  character.xml
+  resources/
+    gfx/
+      characters/
+        custom/
+          knight.anm2
+          knight.png
+```
+
+Example `character.xml`:
+
+```xml
+<character
+    name="Knight"
+    animation="characters/custom/knight.anm2"
+    sheet="characters/custom/knight.png"
+    maxHp="6"
+    bombs="1"
+    keys="1"
+    coins="0"
+    damage="3.5"
+    speed="2.8"
+    tearDelay="10"
+    tearSpeed="6"
+/>
+```
+
+After importing and enabling the mod, choose the character from the main menu. The `.anm2` must provide `WalkDown`, `WalkLeft`, `WalkUp`, `WalkRight`, `HeadDown`, `HeadLeft`, `HeadUp`, `HeadRight`, and `Death` animations compatible with this prototype's split body/head player renderer. Stats are bounded to safe ranges when loaded.
+
+This is an initial data-driven custom-character format for this prototype. It does not yet support custom Lua behaviour, custom starting collectible pools, unlock conditions, trinkets, or the original Repentance character API. The sample above is a format example, not a finished character asset pack.
+
 ## French support
 
 The menu and touch-action labels have English/French toggles. When French is selected, available files under `resources.fr/gfx/` are preferred over the base graphics. Full translation of gameplay messages, item descriptions, and all game data is not implemented yet.
