@@ -52,10 +52,6 @@ public final class AssetStore implements Loader {
     }
 
     static File resRoot(Context c) { return new File(c.getFilesDir(), "res"); }
-    static File getModsDirectory(Context c) { return new File(resRoot(c), "mods"); }
-    static String getLanguage(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PREF_LANGUAGE, "en");
-    }
     static File gfxRoot(Context c) { return new File(new File(resRoot(c), "resources"), "gfx"); }
     public static boolean isReady(Context c) { return new File(resRoot(c), "ready.txt").isFile(); }
 
@@ -138,19 +134,7 @@ public final class AssetStore implements Loader {
 
     @Override
     public File resourceFile(String path) {
-        if (path == null || path.isEmpty()) return null;
-        String safe = path.replace((char) 92, '/');
-        if (safe.startsWith("/") || safe.matches("^[a-zA-Z]:.*")) return null;
-        for (String part : safe.split("/")) if ("..".equals(part)) return null;
-        File base = new File(root, "resources");
-        File file = new File(base, safe);
-        try {
-            String canonicalBase = base.getCanonicalPath() + File.separator;
-            String canonicalFile = file.getCanonicalPath();
-            return canonicalFile.startsWith(canonicalBase) && file.isFile() ? file : null;
-        } catch (IOException ignored) {
-            return null;
-        }
+        return getResourceFile(appContext, path, true);
     }
 
     @Override
