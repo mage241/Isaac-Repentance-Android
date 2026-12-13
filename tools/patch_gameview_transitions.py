@@ -156,7 +156,7 @@ if "transitionFrames = 24;" not in s or "detectRoomTransition();" not in s:
 # 468x312 room bitmap at native pixel size (top-left corner), ignoring the scale.
 s = s.replace(
     "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
-    "float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
+    "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
     1
 )
 old_plain = "            c.drawBitmap(sceneBitmap, ox, oy, null);"
