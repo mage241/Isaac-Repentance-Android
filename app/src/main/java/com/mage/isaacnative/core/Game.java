@@ -503,7 +503,7 @@ public final class Game {
                 t.vx = ddx * tearSpeed + vx * 0.5f; t.vy = ddy * tearSpeed + vy * 0.5f;
                 t.life = tearLife; t.dmg = dmg; t.enemy = false;
                 int variant = Math.max(1, Math.min(13, 3 + Math.round(dmg / 1.5f)));
-                t.a = inst("002.000_tear.anm2", "RegularTear" + variant); t.a.paused = true;
+                t.a = inst("002.000_tear.anm2", "RegularTear" + variant); t.a.paused = false;
                 tears.add(t);
             }
             eyeSide++;
@@ -526,6 +526,7 @@ public final class Game {
                 t.a.update(1f);
                 if (Math.hypot(t.x - px, t.y - (py - 8)) < 11 && invuln == 0 && !dead) { hurtPlayer(2); popTear(t); it.remove(); continue; }
             } else {
+                t.a.update(1f);
                 boolean hit = false;
                 for (Enemy e : enemies) {
                     if (e.hidden) continue;
@@ -1041,7 +1042,7 @@ public final class Game {
             } else {
                 int variant=Math.max(1, Math.min(13, 3 + Math.round(t.dmg / 1.5f)));
                 t.a=inst("002.000_tear.anm2", "RegularTear" + variant);
-                t.a.paused=true;
+                t.a.paused=false;
             }
             tears.add(t);
         }
