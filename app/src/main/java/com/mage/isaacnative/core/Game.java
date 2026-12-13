@@ -132,6 +132,7 @@ public final class Game {
     public String deathCause = "UNKNOWN";
     private Anm2Instance deathScreenArt;
     public volatile boolean paused;
+    public volatile boolean mapExpanded;
     Anm2Instance pauseScreen;
     String msg1 = "", msg2 = "";
     final List<Integer> owned = new ArrayList<>();
@@ -1134,6 +1135,27 @@ public final class Game {
         g.applyRoomDarkness(px, py);
         drawHud(g);
         if (fade > 0) g.fillRect(0, 0, ROOM_W, ROOM_H, ((int) (255f * fade / 8f) << 24));
+        if (mapExpanded) drawExpandedMap(g);
+    }
+
+    private void drawExpandedMap(Gfx g) {
+        if (floor == null || cur == null) return;
+        g.fillRect(0, 0, ROOM_W, ROOM_H, 0xA0000000);
+        // Repentance's large minimap uses 17x15 room spacing and the minimap2 ANM2.
+        hud("ui/minimap2.anm2", "Frame").draw(g, MID_X - 80f, MID_Y - 60f, 2.5f);
+        final float scale = 1.5f;
+        for (Floor.Room r : floor.rooms) {
+            if (!r.seen) continue;
+            String anim = r == cur ? "RoomCurrent" : r.visited ? "RoomVisited" : "RoomUnvisited";
+            float rx = MID_X - 13f * scale + (r.gx - 2) * 17f * scale;
+            float ry = MID_Y - 12f * scale + (r.gy - 2) * 15f * scale;
+            hud("ui/minimap2.anm2", anim).draw(g, rx, ry, scale);
+            if (r.type == Floor.TREASURE) {
+                hud("ui/minimap_icons.anm2", "IconTreasureRoom").draw(g, rx, ry, scale);
+            } else if (r.type == Floor.BOSS) {
+                hud("ui/minimap_icons.anm2", "IconBoss").draw(g, rx, ry, scale);
+            }
+        }
     }
 
     Anm2Instance rockInst() {
