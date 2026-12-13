@@ -90,6 +90,6 @@ java -cp out DesktopTest <extracted resources/gfx> <screenshot folder> <seed> <t
 
 ### Enemy AI expansion (December 2026)
 
-The stage-room spawn mapper now uses the original entity IDs and variants from the imported `entities2.xml`: Gaper (10.1), Gusher (11.0), Horf (12.0), Fly (13.0), Pooter (14.0), Clotty (15.0), Maggot (21.0), Charger (23.0) and Hopper (29.0). This corrects the former ID 11 -> Clotty mismatch (Clotty is ID 15).
+The stage-room spawn mapper now uses the original entity IDs and variants from the imported `entities2.xml`: Frowning Gaper (10.0), Gaper (10.1), Gusher (11.0), Pacer (11.1), Horf (12.0), Fly (13.0), Pooter (14.0), Clotty (15.0), Maggot (21.0), Charger (23.0) and Hopper (29.0). This corrects the former ID 11 -> Clotty mismatch (Clotty is ID 15).
 
-New native behaviours use the matching imported ANM2 resources: Gusher pursues with directional walk animations; Horf periodically aims and fires; Hopper performs timed hops toward Isaac; Maggot crawls with directional movement animations; Charger winds up and dashes toward the player. These are first-pass approximations of the original behaviours, not frame-perfect reproductions. Unsupported variants and all other enemy IDs still fall back to the existing supported subset/procedural room logic.
+New native behaviours use the matching imported ANM2 resources: Gusher pursues with directional walk animations; Horf periodically aims and fires; Hopper performs timed hops toward Isaac; Maggot crawls with directional movement animations; Charger winds up and dashes toward the player. These are first-pass approximations of the original behaviours, not frame-perfect reproductions. Other variants and enemy IDs still fall back to the existing supported subset/procedural room logic.
