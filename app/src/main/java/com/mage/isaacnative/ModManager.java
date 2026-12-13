@@ -89,7 +89,7 @@ public final class ModManager {
     }
 
     private static File safeFile(File root, String relative) throws IOException {
-        String p = relative.replace('\\\\', '/');
+        String p = relative.replace('\\', '/');
         if (p.startsWith("/") || p.matches("^[a-zA-Z]:.*")) return null;
         for (String part : p.split("/")) if ("..".equals(part)) return null;
         File f = new File(root, p);
@@ -144,7 +144,7 @@ public final class ModManager {
                 while ((entry = zin.getNextEntry()) != null) {
                     if (entry.isDirectory()) continue;
                     if (++files > MAX_FILES) throw new IOException("Mod ZIP contains too many files.");
-                    String name = entry.getName().replace('\\\\', '/');
+                    String name = entry.getName().replace('\\', '/');
                     if (name.startsWith("/") || name.matches("^[a-zA-Z]:.*")) throw new IOException("Unsafe path in mod ZIP.");
                     String normalized = name.toLowerCase(Locale.ROOT);
                     if (normalized.startsWith("mods/")) name = name.substring(5);
