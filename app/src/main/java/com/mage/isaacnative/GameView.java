@@ -2,6 +2,8 @@ package com.mage.isaacnative;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.Matrix;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.os.Build;
@@ -24,6 +26,10 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private Thread thread;
     private volatile boolean running;
     private volatile String error;
+    private Bitmap sceneBitmap, lastSceneBitmap, transitionBitmap;
+    private Canvas sceneCanvas;
+    private int observedRoomX = Integer.MIN_VALUE, observedRoomY = Integer.MIN_VALUE;
+    private int transitionDx, transitionDy, transitionFrames;
 
     // touch state (written on UI thread, read on game thread)
     private volatile int movePtr = -1, aimPtr = -1, btnPtr1 = -1, btnPtr2 = -1;
@@ -147,6 +153,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                     game.moveX = moveX; game.moveY = moveY;
                     game.aimX = aimX; game.aimY = aimY;
                     game.update();
+                    detectRoomTransition();
                     for (String event : game.drainAudioEvents()) audio.play(event);
                     audio.updateMusic(game.floorNo, game.bossActive());
                     acc -= tick;
@@ -194,18 +201,60 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         }
     }
 
+    private void detectRoomTransition() {
+        if (game.cur == null) return;
+        int nx = game.cur.gx, ny = game.cur.gy;
+        if (observedRoomX != Integer.MIN_VALUE && (nx != observedRoomX || ny != observedRoomY)) {
+            if (lastSceneBitmap != null) {
+                if (transitionBitmap != null) transitionBitmap.recycle();
+                transitionBitmap = lastSceneBitmap.copy(Bitmap.Config.ARGB_8888, false);
+                transitionDx = Integer.compare(nx, observedRoomX);
+                transitionDy = Integer.compare(ny, observedRoomY);
+                transitionFrames = 10;
+            }
+        }
+        observedRoomX = nx; observedRoomY = ny;
+    }
+
     private void drawFrame(Canvas c) {
         c.drawColor(Color.BLACK);
+        if (sceneBitmap == null) {
+            sceneBitmap = Bitmap.createBitmap(Game.ROOM_W, Game.ROOM_H, Bitmap.Config.ARGB_8888);
+            sceneCanvas = new Canvas(sceneBitmap);
+        }
+        sceneCanvas.drawColor(Color.BLACK);
+        gfx.canvas = sceneCanvas;
+        game.render(gfx);
+
         int w = getWidth(), h = getHeight();
         float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);
         float ox = (w - Game.ROOM_W * s) / 2f, oy = (h - Game.ROOM_H * s) / 2f;
-
         c.save();
-        c.translate(ox, oy);
-        c.scale(s, s);
-        gfx.canvas = c;
-        game.render(gfx);
+        if (transitionBitmap != null && transitionFrames > 0) {
+            float p = 1f - transitionFrames / 10f;
+            float dx = transitionDx * Game.ROOM_W * p;
+            float dy = transitionDy * Game.ROOM_H * p;
+            Matrix oldMatrix = new Matrix();
+            oldMatrix.setScale(s, s);
+            oldMatrix.postTranslate(ox - dx * s, oy - dy * s);
+            c.drawBitmap(transitionBitmap, oldMatrix, null);
+            Matrix newMatrix = new Matrix();
+            newMatrix.setScale(s, s);
+            newMatrix.postTranslate(ox + transitionDx * Game.ROOM_W * (1f - p) * s,
+                    oy + transitionDy * Game.ROOM_H * (1f - p) * s);
+            c.drawBitmap(sceneBitmap, newMatrix, null);
+            transitionFrames--;
+            if (transitionFrames <= 0) {
+                transitionBitmap.recycle();
+                transitionBitmap = null;
+            }
+        } else {
+            c.drawBitmap(sceneBitmap, ox, oy, null);
+        }
         c.restore();
+
+        if (lastSceneBitmap != null) lastSceneBitmap.recycle();
+        lastSceneBitmap = sceneBitmap.copy(Bitmap.Config.ARGB_8888, false);
 
         drawButton(c, bombX(), btnY(), french ? "BOMBE" : "BOMB");
         drawButton(c, itemX(), btnY(), french ? "OBJET" : "ITEM");
