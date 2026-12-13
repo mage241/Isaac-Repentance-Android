@@ -211,14 +211,6 @@ public final class Game {
             r.cleared = true; r.pedestalItem = randomItem();
             return;
         }
-        // rocks (never on the cross corridors so every door stays reachable)
-        int nr = r.type == Floor.BOSS ? 0 : rnd.nextInt(9);
-        for (int k = 0; k < nr; k++) {
-            int i = rnd.nextInt(GX), j = rnd.nextInt(GY);
-            if (i == 6 || j == 3) continue;
-            r.rock[i][j] = true; r.rockVar[i][j] = rnd.nextInt(3);
-            if (rnd.nextInt(3) == 0 && i + 1 < GX && i + 1 != 6) { r.rock[i + 1][j] = true; r.rockVar[i + 1][j] = rnd.nextInt(3); }
-        }
         if (r.type == Floor.BOSS) {
             r.spawns.add(new float[]{MONSTRO, MID_X, MID_Y - 30});
             return;
@@ -241,6 +233,15 @@ public final class Game {
                 }
             }
             if (!r.spawns.isEmpty()) return;
+        }
+        // Fallback rooms have procedural rocks; rooms populated from original STB data do not
+        // receive invented obstacles that would contradict their authored spawn layout.
+        int nr = rnd.nextInt(9);
+        for (int k = 0; k < nr; k++) {
+            int i = rnd.nextInt(GX), j = rnd.nextInt(GY);
+            if (i == 6 || j == 3) continue;
+            r.rock[i][j] = true; r.rockVar[i][j] = rnd.nextInt(3);
+            if (rnd.nextInt(3) == 0 && i + 1 < GX && i + 1 != 6) { r.rock[i + 1][j] = true; r.rockVar[i + 1][j] = rnd.nextInt(3); }
         }
         int n = 2 + rnd.nextInt(2) + floorNo / 2;
         for (int k = 0; k < n; k++) {
