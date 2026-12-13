@@ -239,7 +239,7 @@ s = once(s, """    public void togglePause() {
             pauseClosing = false;
             pauseQuitAfterClose = false;
             pauseSelection = 0;
-            if (pauseArt != null) pauseArt.play("Appear", true);
+            if (pauseArt != null) pauseArt.play("Appear", false);
             if (pauseCursor != null) pauseCursor.setFrame(0);
             pauseAnimLastNs = System.nanoTime();
             if (audio != null) { audio.setPaused(true); audio.play("ui_select"); }
@@ -256,7 +256,7 @@ s = once(s, """    public void togglePause() {
         pauseOpening = false;
         pauseQuitAfterClose = quit;
         if (pauseAssetsLoaded && pauseArt != null) {
-            pauseArt.play("Dissapear", true);
+            pauseArt.play("Dissapear", false);
             pauseClosing = true;
             pauseOverlayVisible = true;
             pauseAnimLastNs = System.nanoTime();
@@ -372,7 +372,7 @@ s = once(s, """        if (paused) {
                     } else if (vy >= 218) {
                         pauseOptions = false;
                         pauseOpening = true;
-                        if (pauseArt != null) pauseArt.play("Appear", true);
+                        if (pauseArt != null) pauseArt.play("Appear", false);
                         pauseAnimLastNs = System.nanoTime();
                         if (audio != null) audio.play("ui_back");
                     }
