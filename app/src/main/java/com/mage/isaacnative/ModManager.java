@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import com.mage.isaacnative.core.CharacterDefinition;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
@@ -66,6 +67,80 @@ public final class ModManager {
             out.add(new ModInfo(id, readName(dir, id), isEnabled(c, id)));
         }
         return out;
+    }
+
+    public static final class CharacterInfo {
+        public final String modId;
+        public final CharacterDefinition definition;
+        CharacterInfo(String modId, CharacterDefinition definition) {
+            this.modId = modId; this.definition = definition;
+        }
+    }
+
+    /** Finds enabled mods that provide a character.xml and a matching player .anm2. */
+    public static List<CharacterInfo> listCharacters(Context c) {
+        File root = AssetStore.getModsDirectory(c);
+        File[] dirs = root.listFiles(File::isDirectory);
+        if (dirs == null) return Collections.emptyList();
+        Arrays.sort(dirs, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+        List<CharacterInfo> out = new ArrayList<>();
+        out.add(new CharacterInfo("base", CharacterDefinition.isaac()));
+        for (File dir : dirs) {
+            if (!isEnabled(c, dir.getName())) continue;
+            File manifest = new File(dir, "character.xml");
+            if (!manifest.isFile()) continue;
+            try {
+                DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+                f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                f.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+                Document d = f.newDocumentBuilder().parse(manifest);
+                org.w3c.dom.Element e = d.getDocumentElement();
+                String name = attr(e, "name", dir.getName());
+                String animation = safeAssetPath(attr(e, "animation", ""));
+                String sheet = safeAssetPath(attr(e, "sheet", ""));
+                if (animation.isEmpty()) continue;
+                File anm = findModGfxFile(dir, animation);
+                if (anm == null || !anm.isFile()) continue;
+                CharacterDefinition def = new CharacterDefinition(dir.getName(), name,
+                    animation, sheet, integer(e, "maxHp", 6), integer(e, "bombs", 1),
+                    integer(e, "keys", 1), integer(e, "coins", 0),
+                    decimal(e, "damage", 3.5f), decimal(e, "speed", 2.8f),
+                    decimal(e, "tearDelay", 10f), decimal(e, "tearSpeed", 6f));
+                out.add(new CharacterInfo(dir.getName(), def));
+            } catch (Exception ignored) {
+                // Invalid optional character manifests are skipped, not allowed to block game launch.
+            }
+        }
+        return out;
+    }
+
+    private static String attr(org.w3c.dom.Element e, String key, String fallback) {
+        String value = e.getAttribute(key);
+        return value == null || value.trim().isEmpty() ? fallback : value.trim();
+    }
+    private static int integer(org.w3c.dom.Element e, String key, int fallback) {
+        try { return Integer.parseInt(e.getAttribute(key)); } catch (Exception ignored) { return fallback; }
+    }
+    private static float decimal(org.w3c.dom.Element e, String key, float fallback) {
+        try { return Float.parseFloat(e.getAttribute(key)); } catch (Exception ignored) { return fallback; }
+    }
+    private static String safeAssetPath(String raw) {
+        if (raw == null) return "";
+        String p = raw.replace('\\\\', '/').toLowerCase(Locale.ROOT);
+        if (p.startsWith("/") || p.matches("^[a-zA-Z]:.*")) return "";
+        for (String part : p.split("/")) if ("..".equals(part)) return "";
+        return p;
+    }
+    private static File findModGfxFile(File dir, String relative) throws IOException {
+        String[] candidates = {"resources/gfx/" + relative, "gfx/" + relative};
+        for (String candidate : candidates) {
+            File f = safeFile(dir, candidate);
+            if (f != null && f.isFile()) return f;
+        }
+        return null;
     }
 
     private static String readName(File dir, String fallback) {
