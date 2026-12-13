@@ -13,4 +13,7 @@ public interface Gfx {
     void fillRect(float x, float y, float w, float h, int argb);
 
     void drawRegion(String sheet, int sx, int sy, int sw, int sh, float[] m, int argb);
+
+    /** Apply the room's dark ambient lighting while leaving the HUD untouched. */
+    default void applyRoomDarkness(float playerX, float playerY) {}
 }
