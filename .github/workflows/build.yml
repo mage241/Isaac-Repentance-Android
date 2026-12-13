@@ -19,7 +19,7 @@ jobs:
 
       - name: Check for uploaded save-system source ZIP
         id: source-check
-        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') || github.ref == 'refs/heads/fix/repentance-plus-ui-assets'
+        if: github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets'
         shell: bash
         run: |
           if [ -f IsaacNative-save-system-update.zip ]; then
