@@ -1,7 +1,7 @@
 from pathlib import Path
 
-gate = Path('app/src/main/java/com/mage241/isaacnative/ImportGateView.java')
-main = Path('app/src/main/java/com/mage241/isaacnative/MainActivity.java')
+gate = Path('app/src/main/java/com/mage/isaacnative/ImportGateView.java')
+main = Path('app/src/main/java/com/mage/isaacnative/MainActivity.java')
 g = gate.read_text()
 m = main.read_text()
 
