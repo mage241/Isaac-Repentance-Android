@@ -74,7 +74,7 @@ The menu and touch-action labels have English/French toggles. When French is sel
 - Tears, movement, bombs, keys, coins, hearts, rocks, treasure rewards, and a small hand-coded item pool
 - Landscape touch controls
 
-This is not yet a faithful Repentance+ game. The prototype does not currently implement the original game's full room/level data, complete character/item/enemy roster, save-slot system, audio, or Lua mod compatibility.
+Original `.stb` room pools are now selected across the main Basement, Caves, Depths, Womb, Cathedral, Sheol, Chest, Dark Room, Corpse and Home progression. This remains partial: the current renderer only accepts standard 15x9 default rooms and maps a small subset of original spawn entities. Background themes, floor topology, enemy roster, room geometry and boss logic are still prototype implementations. Audio playback is partially connected to imported files, not a complete recreation of the original audio system.
 
 ## Build
 
