@@ -85,6 +85,13 @@ public final class AssetStore implements Loader {
         return new File(resRoot(c), "mods");
     }
 
+    /** Returns an imported audio folder without exposing any path outside the private resource root. */
+    public static File audioDirectory(Context c, String folder) {
+        if (!"sfx".equals(folder) && !"music".equals(folder)) return null;
+        File dir = new File(new File(resRoot(c), "resources"), folder);
+        return dir.isDirectory() ? dir : null;
+    }
+
     public static void clear(Context c) { deleteRec(resRoot(c)); }
 
     private static void deleteRec(File f) {
