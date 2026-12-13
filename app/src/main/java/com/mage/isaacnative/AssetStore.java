@@ -178,7 +178,7 @@ public final class AssetStore implements Loader {
                 ZipEntry entry;
                 while ((entry = zin.getNextEntry()) != null) {
                     if (entry.isDirectory()) continue;
-                    String original = entry.getName().replace('\\\\', '/');
+                    String original = entry.getName().replace('\\', '/');
                     String lower = original.toLowerCase(Locale.ROOT);
                     String prefix = "resources/" + kind + "/";
                     String shortPrefix = kind + "/";
