@@ -90,8 +90,8 @@ refresh = source.index("        private void refresh()", start)
 fields = """    final class TitleScreen extends Screen {
         private final Btn cont = new Btn("CONTINUE", 160, 58, 180, 28);
         private final Btn newRun = new Btn("NEW RUN", 160, 30, 180, 28);
-        private final Btn stats = new Btn("STATS", 160, 118, 180, 28);
-        private final Btn opts = new Btn("OPTIONS", 160, 148, 180, 28);
+        private final Btn stats = new Btn("STATS", 160, 150, 180, 28);
+        private final Btn opts = new Btn("OPTIONS", 160, 177, 180, 28);
         private final Anm2Instance menuArt;
         private SaveManager.Slot current;
         private long checked;
