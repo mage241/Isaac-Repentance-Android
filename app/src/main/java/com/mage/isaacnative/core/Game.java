@@ -32,7 +32,8 @@ public final class Game {
     private int stageRoomCatalogIndex = -1;
 
     // enemy types
-    public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4;
+    public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4,
+            GUSHER = 5, HORF = 6, HOPPER = 7, MAGGOT = 8, CHARGER = 9;
     // pickup types
     public static final int P_HEART = 0, P_HALF = 1, P_COIN = 2, P_BOMB = 3, P_KEY = 4;
 
@@ -273,12 +274,17 @@ public final class Game {
     }
 
     int mapRoomEntity(StageRoomCatalog.Entity e) {
-        if (e == null || e.variant != 0) return -1;
+        if (e == null) return -1;
         switch (e.type) {
-            case 10: return GAPER;
-            case 11: return CLOTTY;
-            case 13: return FLY;
-            case 14: return POOTER;
+            case 10: return e.variant == 1 ? GAPER : -1; // variant 0 is Frowning Gaper
+            case 11: return e.variant == 0 ? GUSHER : -1; // variant 1 is Pacer
+            case 12: return e.variant == 0 ? HORF : -1;
+            case 13: return e.variant == 0 ? FLY : -1;
+            case 14: return e.variant == 0 ? POOTER : -1;
+            case 15: return e.variant == 0 ? CLOTTY : -1;
+            case 21: return e.variant == 0 ? MAGGOT : -1;
+            case 23: return e.variant == 0 ? CHARGER : -1;
+            case 29: return e.variant == 0 ? HOPPER : -1;
             default: return -1;
         }
     }
@@ -401,7 +407,12 @@ public final class Game {
             case FLY: e.hp = 4; e.r = 7; e.flying = true; e.a = inst("013.000_fly.anm2", "Fly"); break;
             case GAPER: e.hp = 14; e.r = 9; e.a = inst("010.001_gaper.anm2", "WalkHori"); e.a2 = inst("010.001_gaper.anm2", "Head"); break;
             case POOTER: e.hp = 8; e.r = 8; e.flying = true; e.a = inst("014.000_pooter.anm2", "Fly"); e.cd = 40 + rnd.nextInt(60); break;
-            case CLOTTY: e.hp = 12; e.r = 10; e.a = inst("015.000_clotty.anm2", "Idle"); e.cd = 20 + rnd.nextInt(30); break;
+            case CLOTTY: e.hp = 15; e.r = 10; e.a = inst("015.000_clotty.anm2", "Idle"); e.cd = 20 + rnd.nextInt(30); break;
+            case GUSHER: e.hp = 10; e.r = 10; e.a = inst("011.000_gusher.anm2", "WalkHori"); break;
+            case HORF: e.hp = 10; e.r = 9; e.a = inst("012.000_horf.anm2", "Shake"); e.cd = 45 + rnd.nextInt(35); break;
+            case HOPPER: e.hp = 10; e.r = 9; e.a = inst("029.000_hopper.anm2", "Idle"); e.cd = 25 + rnd.nextInt(30); break;
+            case MAGGOT: e.hp = 15; e.r = 9; e.a = inst("021.000_maggot.anm2", "Move Hori"); break;
+            case CHARGER: e.hp = 20; e.r = 11; e.a = inst("023.000_charger.anm2", "Move Hori"); e.cd = 45 + rnd.nextInt(35); break;
             default: e.hp = 220; e.r = 26; e.a = inst("020.000_monstro.anm2", "Walk"); e.cd = 60; break;
         }
         e.hp *= scale; e.maxHp = e.hp;
@@ -602,6 +613,91 @@ public final class Game {
                         e.a.update(1f);
                         if (e.a.time >= 6 && e.cd == 0) { e.cd = -1; enemyTear(e.x, e.y - 8, dx, dy, 2.6f); }
                         if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(60); }
+                    }
+                    break;
+                }
+                case GUSHER: {
+                    boolean vertical = Math.abs(dy) > Math.abs(dx);
+                    float move = 0.78f;
+                    if (vertical) {
+                        moveGround(e, 0, Math.signum(dy) * move);
+                        e.a.play("WalkVert", false);
+                    } else {
+                        moveGround(e, Math.signum(dx) * move, 0);
+                        if (Math.abs(dx) > 2) e.faceX = dx < 0 ? -1 : 1;
+                        e.a.play("WalkHori", false);
+                    }
+                    e.a.update(1f);
+                    break;
+                }
+                case HORF: {
+                    if (e.state == 0) {
+                        e.a.play("Shake", false); e.a.update(1f);
+                        if (--e.cd <= 0) {
+                            e.state = 1; e.dir = 0; e.a.play("Attack", true);
+                        }
+                    } else {
+                        e.a.update(1f);
+                        if (e.a.time >= 8 && e.dir == 0) {
+                            e.dir = 1;
+                            enemyTear(e.x, e.y - 7, dx, dy, 2.8f);
+                        }
+                        if (e.a.finished) {
+                            e.state = 0; e.cd = 48 + rnd.nextInt(38);
+                            e.a.play("Shake", true);
+                        }
+                    }
+                    break;
+                }
+                case HOPPER: {
+                    if (e.state == 0) {
+                        e.a.play("Idle", false); e.a.update(1f);
+                        if (--e.cd <= 0) {
+                            e.state = 1; e.cd = 18; e.a.play("Hop", true);
+                            e.vx = dx / dist * 2.1f; e.vy = dy / dist * 2.1f;
+                        }
+                    } else {
+                        e.cd--;
+                        moveGround(e, e.vx, e.vy);
+                        e.a.update(1f);
+                        if (e.cd <= 0) {
+                            e.state = 0; e.cd = 38 + rnd.nextInt(30);
+                            e.a.play("Idle", true);
+                        }
+                    }
+                    break;
+                }
+                case MAGGOT: {
+                    String anim;
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        anim = "Move Hori";
+                        if (Math.abs(dx) > 2) e.faceX = dx < 0 ? -1 : 1;
+                        moveGround(e, dx / dist * 1.05f, 0);
+                    } else if (dy < 0) {
+                        anim = "Move Up"; moveGround(e, 0, -0.95f);
+                    } else {
+                        anim = "Move Down"; moveGround(e, 0, 0.95f);
+                    }
+                    e.a.play(anim, false); e.a.update(1f);
+                    break;
+                }
+                case CHARGER: {
+                    if (e.state == 0) {
+                        e.a.play("Move Hori", false); e.a.update(1f);
+                        if (Math.abs(dx) > 2) e.faceX = dx < 0 ? -1 : 1;
+                        if (--e.cd <= 0 && dist < 170) {
+                            String attack = Math.abs(dx) > Math.abs(dy) ? "Attack Hori" : dy < 0 ? "Attack Up" : "Attack Down";
+                            e.a.play(attack, true);
+                            e.vx = dx / dist * 3.2f; e.vy = dy / dist * 3.2f;
+                            e.state = 1; e.cd = 20;
+                        }
+                    } else {
+                        boolean moved = moveGround(e, e.vx, e.vy);
+                        e.a.update(1f);
+                        if (!moved || --e.cd <= 0) {
+                            e.state = 0; e.cd = 52 + rnd.nextInt(35);
+                            e.vx = e.vy = 0; e.a.play("Move Hori", true);
+                        }
                     }
                     break;
                 }
@@ -849,8 +945,10 @@ public final class Game {
 
     void drawEnemy(Gfx g, Enemy e) {
         int tint = e.hurt > 0 ? 0xFFFF8080 : 0xFFFFFFFF;
-        float sx = (e.type == GAPER || e.type == MONSTRO) ? e.faceX : 1f;
-        if (e.type == GAPER && e.a.animName().equals("WalkVert")) sx = 1f;
+        float sx = (e.type == GAPER || e.type == MONSTRO || e.type == GUSHER
+                || e.type == MAGGOT || e.type == CHARGER) ? e.faceX : 1f;
+        if ((e.type == GAPER && e.a.animName().equals("WalkVert"))
+                || (e.type == MAGGOT && !e.a.animName().equals("Move Hori"))) sx = 1f;
         e.a.draw(g, e.x, e.y, sx, 1f, 0f, tint);
         if (e.a2 != null) e.a2.draw(g, e.x, e.y, sx, 1f, 0f, tint);
     }
