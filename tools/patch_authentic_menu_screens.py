@@ -16,7 +16,7 @@ replace_once(
 )
 
 replace_once(
-    "    private static final long MENU_TRANSITION_NS = 240_000_000L;\n",
+    "    private final AssetStore assets;\n",
     """    private static final long MENU_TRANSITION_NS = 240_000_000L;
     private final Paint touchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile float feedbackX, feedbackY;
