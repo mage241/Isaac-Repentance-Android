@@ -37,18 +37,27 @@ public final class AssetStore implements Loader {
 
     private final Context appContext;
     private final File root;
-    private final File gfxRoot;
-    private final File frenchGfxRoot;
+    private final File[] gfxRoots;
+    private final File[] frenchGfxRoots;
     private final Map<String, Bitmap> bitmaps = new HashMap<>();
     private final String language;
 
     public AssetStore(Context c) {
         appContext = c.getApplicationContext();
         root = resRoot(c);
-        // Keep compatibility with the earlier working import format (res/gfx).
-        File modern = new File(new File(root, "resources"), "gfx");
-        gfxRoot = modern.isDirectory() ? modern : new File(root, "gfx");
-        frenchGfxRoot = new File(new File(root, "resources.fr"), "gfx");
+        // Repentance+ resources are layered over Repentance and base Rebirth resources.
+        // Search newest DLC first, then fall back to older shared files.
+        gfxRoots = new File[]{
+                new File(new File(root, "resources-dlc4"), "gfx"),
+                new File(new File(root, "resources-dlc3"), "gfx"),
+                new File(new File(root, "resources"), "gfx"),
+                new File(root, "gfx") // legacy prototype import
+        };
+        frenchGfxRoots = new File[]{
+                new File(new File(root, "resources-dlc4.fr"), "gfx"),
+                new File(new File(root, "resources-dlc3.fr"), "gfx"),
+                new File(new File(root, "resources.fr"), "gfx")
+        };
         language = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(PREF_LANGUAGE, "en");
     }
@@ -73,11 +82,17 @@ public final class AssetStore implements Loader {
         if (p == null) return null;
         File base = resRoot(c);
         if (localized && "fr".equals(getLanguage(c))) {
-            File fr = new File(new File(base, "resources.fr"), p);
-            if (fr.isFile()) return fr;
+            String[] frenchRoots = {"resources-dlc4.fr", "resources-dlc3.fr", "resources.fr"};
+            for (String folder : frenchRoots) {
+                File candidate = new File(new File(base, folder), p);
+                if (candidate.isFile()) return candidate;
+            }
         }
-        File standard = new File(new File(base, "resources"), p);
-        if (standard.isFile()) return standard;
+        String[] gameRoots = {"resources-dlc4", "resources-dlc3", "resources"};
+        for (String folder : gameRoots) {
+            File candidate = new File(new File(base, folder), p);
+            if (candidate.isFile()) return candidate;
+        }
         // Compatibility with imports created by the earlier prototype.
         File legacy = new File(base, p);
         return legacy.isFile() ? legacy : null;
@@ -117,11 +132,16 @@ public final class AssetStore implements Loader {
         File modOverride = ModManager.findGfxOverride(appContext, p);
         if (modOverride != null) return modOverride;
         if ("fr".equals(language)) {
-            File localized = new File(frenchGfxRoot, p);
-            if (localized.isFile()) return localized;
+            for (File directory : frenchGfxRoots) {
+                File localized = new File(directory, p);
+                if (localized.isFile()) return localized;
+            }
         }
-        File normal = new File(gfxRoot, p);
-        return normal.isFile() ? normal : null;
+        for (File directory : gfxRoots) {
+            File normal = new File(directory, p);
+            if (normal.isFile()) return normal;
+        }
+        return null;
     }
 
     // ---- resource loading ------------------------------------------------------------
@@ -300,9 +320,9 @@ public final class AssetStore implements Loader {
     }
 
     /**
-     * Imports every file beneath resources/, resources.fr/, and mods/ from the selected
-     * ZIP. The archive is staged and validated before replacing the previous install.
-     * Expected layout: resources/gfx/...; optional resources.fr/... and mods/<mod>/....
+     * Imports base Rebirth resources plus Repentance (DLC3), Repentance+ (DLC4),
+     * optional French resource roots, and mods. DLC4 files override DLC3, which
+     * override base resources at lookup time. The archive is staged atomically.
      */
     public static int importZip(Context c, Uri uri, Progress cb) throws IOException {
         if (uri == null) throw new IOException("No ZIP file was selected.");
@@ -317,7 +337,9 @@ public final class AssetStore implements Loader {
         }
 
         int fileCount = 0;
-        int gfxCount = 0;
+        int baseGfxCount = 0;
+        int dlc3GfxCount = 0;
+        int dlc4GfxCount = 0;
         int frenchCount = 0;
         int modCount = 0;
         long totalBytes = 0;
@@ -337,8 +359,12 @@ public final class AssetStore implements Loader {
                     String original = entry.getName().replace('\\', '/');
                     String normalized = original.toLowerCase(Locale.ROOT);
                     String prefix;
-                    if (normalized.startsWith("resources/")) prefix = "resources/";
+                    if (normalized.startsWith("resources-dlc4.fr/")) prefix = "resources-dlc4.fr/";
+                    else if (normalized.startsWith("resources-dlc3.fr/")) prefix = "resources-dlc3.fr/";
                     else if (normalized.startsWith("resources.fr/")) prefix = "resources.fr/";
+                    else if (normalized.startsWith("resources-dlc4/")) prefix = "resources-dlc4/";
+                    else if (normalized.startsWith("resources-dlc3/")) prefix = "resources-dlc3/";
+                    else if (normalized.startsWith("resources/")) prefix = "resources/";
                     else if (normalized.startsWith("mods/")) prefix = "mods/";
                     else continue;
 
@@ -368,19 +394,24 @@ public final class AssetStore implements Loader {
                         }
                     }
 
-                    if (normalized.startsWith("resources/gfx/")) gfxCount++;
-                    else if (normalized.startsWith("resources.fr/")) frenchCount++;
-                    else if (prefix.equals("mods/")) modCount++;
+                    if (normalized.startsWith("resources/gfx/")) baseGfxCount++;
+                    else if (normalized.startsWith("resources-dlc3/gfx/")) dlc3GfxCount++;
+                    else if (normalized.startsWith("resources-dlc4/gfx/")) dlc4GfxCount++;
+                    if (normalized.startsWith("resources.fr/")
+                            || normalized.startsWith("resources-dlc3.fr/")
+                            || normalized.startsWith("resources-dlc4.fr/")) frenchCount++;
+                    if (prefix.equals("mods/")) modCount++;
                     if (cb != null && fileCount % 50 == 0) cb.onProgress(fileCount, relative);
                 }
             }
 
-            if (gfxCount == 0) {
-                throw new IOException("No resources/gfx files found. Choose the ZIP containing your extracted base resources.");
+            if (baseGfxCount + dlc3GfxCount + dlc4GfxCount == 0) {
+                throw new IOException("No game graphics found. Include resources/gfx and the extracted resources-dlc3/resources-dlc4 folders when available.");
             }
 
             try (OutputStream os = new FileOutputStream(new File(stage, "ready.txt"))) {
-                String summary = "files=" + fileCount + "\nbase_gfx=" + gfxCount
+                String summary = "files=" + fileCount + "\nbase_gfx=" + baseGfxCount
+                        + "\ndlc3_gfx=" + dlc3GfxCount + "\ndlc4_gfx=" + dlc4GfxCount
                         + "\nfrench_files=" + frenchCount + "\nmod_files=" + modCount + "\n";
                 os.write(summary.getBytes("UTF-8"));
             }
