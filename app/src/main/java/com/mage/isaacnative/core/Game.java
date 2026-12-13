@@ -237,10 +237,19 @@ public final class Game {
 
     String[] itemInfo(int id) {
         ResourceCatalog.Item item = resourceCatalog == null ? null : resourceCatalog.get(id);
+        for (String[] fallback : ITEMS) {
+            if (Integer.parseInt(fallback[0]) != id) continue;
+            if (item != null && item.gfx != null && !item.gfx.isEmpty()) {
+                String name = item.nameKey == null || item.nameKey.startsWith("#") ? fallback[2] : item.nameKey;
+                String description = item.descriptionKey == null || item.descriptionKey.startsWith("#")
+                        ? fallback[3] : item.descriptionKey;
+                return new String[]{String.valueOf(item.id), item.gfx, name, description};
+            }
+            return fallback;
+        }
         if (item != null && item.gfx != null && !item.gfx.isEmpty()) {
             return new String[]{String.valueOf(item.id), item.gfx, item.nameKey, item.descriptionKey};
         }
-        for (String[] it : ITEMS) if (Integer.parseInt(it[0]) == id) return it;
         return ITEMS[0];
     }
 
