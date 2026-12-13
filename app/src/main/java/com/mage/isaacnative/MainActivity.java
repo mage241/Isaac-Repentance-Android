@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button playBtn;
     private boolean inGame;
+    private GameView gameView;
     private CharacterDefinition selectedCharacter = CharacterDefinition.isaac();
 
     @Override
@@ -52,6 +53,7 @@ public class MainActivity extends Activity {
 
     private void showMenu() {
         inGame = false;
+        gameView = null;
         final boolean fr = french();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -231,7 +233,8 @@ public class MainActivity extends Activity {
             AssetStore store = new AssetStore(this);
             Game game = new Game(store, System.nanoTime(), selectedCharacter);
             inGame = true;
-            setContentView(new GameView(this, game, store));
+            gameView = new GameView(this, game, store);
+            setContentView(gameView);
         } catch (Throwable t) {
             status.setText((french() ? "Impossible de démarrer :\n" : "Could not start:\n") + trace(t));
         }
@@ -239,9 +242,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (inGame) {
-            View current = findViewById(android.R.id.content);
-            if (current instanceof GameView) ((GameView) current).togglePause();
+        if (inGame && gameView != null) {
+            gameView.togglePause();
         } else super.onBackPressed();
     }
 
