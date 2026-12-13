@@ -159,6 +159,105 @@ public final class AssetStore implements Loader {
 
     // ---- importing --------------------------------------------------------------------
 
+    /** Imports a separate SFX or music archive without touching graphics, mods, or saves. */
+    public static int importAudioZip(Context c, Uri uri, String kind, Progress cb) throws IOException {
+        if (uri == null) throw new IOException("No audio ZIP was selected.");
+        if (!"sfx".equals(kind) && !"music".equals(kind)) throw new IOException("Unknown audio pack type.");
+        File stage = new File(c.getFilesDir(), "audio-import-" + kind);
+        deleteRec(stage);
+        if (!stage.mkdirs() && !stage.isDirectory()) throw new IOException("Could not create audio staging folder.");
+        int count = 0;
+        long bytes = 0;
+        String stageCanon = stage.getCanonicalPath() + File.separator;
+        try {
+            InputStream opened = c.getContentResolver().openInputStream(uri);
+            if (opened == null) throw new IOException("Android could not open the selected ZIP.");
+            try (InputStream raw = opened;
+                 ZipInputStream zin = new ZipInputStream(new BufferedInputStream(raw, 1 << 16))) {
+                byte[] buf = new byte[1 << 16];
+                ZipEntry entry;
+                while ((entry = zin.getNextEntry()) != null) {
+                    if (entry.isDirectory()) continue;
+                    String original = entry.getName().replace('\\\\', '/');
+                    String lower = original.toLowerCase(Locale.ROOT);
+                    String prefix = "resources/" + kind + "/";
+                    String shortPrefix = kind + "/";
+                    String relative;
+                    if (lower.startsWith(prefix)) relative = original.substring(prefix.length());
+                    else if (lower.startsWith(shortPrefix)) relative = original.substring(shortPrefix.length());
+                    else {
+                        // Also accept archives containing only audio files under a wrapper folder.
+                        int marker = lower.lastIndexOf("/" + kind + "/");
+                        if (marker >= 0) relative = original.substring(marker + kind.length() + 2);
+                        else if (original.indexOf('/') < 0) relative = original;
+                        else continue;
+                    }
+                    String ext = relative.toLowerCase(Locale.ROOT);
+                    boolean supported = "sfx".equals(kind)
+                        ? (ext.endsWith(".wav") || ext.endsWith(".ogg"))
+                        : (ext.endsWith(".ogg") || ext.endsWith(".mp3") || ext.endsWith(".wav"));
+                    if (!supported) continue;
+                    relative = safeRelative(relative);
+                    if (relative == null || relative.isEmpty()) throw new IOException("Unsafe audio path: " + original);
+                    File out = new File(stage, relative);
+                    if (!out.getCanonicalPath().startsWith(stageCanon)) throw new IOException("Unsafe audio path: " + original);
+                    File parent = out.getParentFile();
+                    if (parent != null && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("Could not create audio folder.");
+                    try (OutputStream os = new FileOutputStream(out)) {
+                        int n;
+                        while ((n = zin.read(buf)) != -1) {
+                            if (n == 0) continue;
+                            if (n > MAX_UNCOMPRESSED_BYTES - bytes) throw new IOException("Audio ZIP exceeds the 3 GiB extraction limit.");
+                            bytes += n;
+                            os.write(buf, 0, n);
+                        }
+                    }
+                    count++;
+                    if (cb != null && count % 25 == 0) cb.onProgress(count, relative);
+                }
+            }
+            if (count == 0) throw new IOException("No supported " + kind + " audio files found. Expected a " + kind + "/ folder with WAV/OGG/MP3 files.");
+            File destination = new File(new File(resRoot(c), "resources"), kind);
+            if (!destination.mkdirs() && !destination.isDirectory()) throw new IOException("Could not create installed audio folder.");
+            copyTree(stage, destination);
+            return count;
+        } finally {
+            deleteRec(stage);
+        }
+    }
+
+    private static void copyTree(File from, File to) throws IOException {
+        File[] children = from.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            File target = new File(to, child.getName());
+            if (child.isDirectory()) {
+                if (!target.mkdirs() && !target.isDirectory()) throw new IOException("Could not create " + target.getName());
+                copyTree(child, target);
+            } else {
+                try (InputStream in = new BufferedInputStream(new FileInputStream(child));
+                     OutputStream out = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                }
+            }
+        }
+    }
+
+    public static int importedAudioCount(Context c, String kind) {
+        File dir = audioDirectory(c, kind);
+        return countFiles(dir);
+    }
+
+    private static int countFiles(File dir) {
+        if (dir == null || !dir.isDirectory()) return 0;
+        int total = 0;
+        File[] children = dir.listFiles();
+        if (children != null) for (File child : children) total += child.isDirectory() ? countFiles(child) : 1;
+        return total;
+    }
+
     /**
      * Imports every file beneath resources/, resources.fr/, and mods/ from the selected
      * ZIP. The archive is staged and validated before replacing the previous install.
