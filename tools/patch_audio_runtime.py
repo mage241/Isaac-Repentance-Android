@@ -344,8 +344,8 @@ s = once(s, """    private void layoutPause() {
         float gameOx = (w - Game.ROOM_W * gameScale) / 2f;
         float gameOy = (h - Game.ROOM_H * gameScale) / 2f;
         // Keep the Android pause control clear of the original minimap.
-        pauseBtn.set(gameOx + 112f * gameScale, gameOy + 10f * gameScale,
-                     gameOx + 156f * gameScale, gameOy + 54f * gameScale);
+        pauseBtn.set(gameOx + (Game.ROOM_W - 118f) * gameScale, gameOy + 10f * gameScale,
+                     gameOx + (Game.ROOM_W - 74f) * gameScale, gameOy + 54f * gameScale);
         mapBtn.set(gameOx + (Game.ROOM_W - 74f) * gameScale, gameOy + 8f * gameScale,
                    gameOx + Game.ROOM_W * gameScale, gameOy + 86f * gameScale);
         pauseMenuScale = Math.min(w / 480f, h / 270f);
