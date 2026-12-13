@@ -74,27 +74,52 @@ public final class StageRoomCatalog {
 
     public int size() { return rooms.size(); }
 
-    /** Select a weighted default-room template with the same number of open doors. */
-    public Template chooseDefault(Random random, int doorCount) {
+    /** Select a weighted default room whose original STB door positions match the generated floor links. */
+    public Template chooseDefault(Random random, boolean[] requiredDoors) {
+        if (requiredDoors == null || requiredDoors.length != 4) return null;
         List<Template> exact = new ArrayList<>();
+        List<Template> sameCount = new ArrayList<>();
         List<Template> any = new ArrayList<>();
-        double total=0;
+        int doorCount = 0;
+        for (boolean open : requiredDoors) if (open) doorCount++;
         for (Template t : rooms) {
             // The current renderer supports the standard 15x9 room footprint only.
             if (t.type != 1 || t.width != 15 || t.height != 9
                     || t.weight <= 0 || !Float.isFinite(t.weight)) continue;
             any.add(t);
-            if (t.existingDoorCount() == doorCount) exact.add(t);
+            if (t.existingDoorCount() == doorCount) sameCount.add(t);
+            // STB room coordinates are 1-based after parsing: top (8,1), right
+            // (15,5), bottom (8,9), left (1,5).
+            if (hasDoor(t, 8, 1) == requiredDoors[0]
+                    && hasDoor(t, 15, 5) == requiredDoors[1]
+                    && hasDoor(t, 8, 9) == requiredDoors[2]
+                    && hasDoor(t, 1, 5) == requiredDoors[3]) exact.add(t);
         }
-        List<Template> candidates = exact.isEmpty() ? any : exact;
+        // Prefer exact directional matches. If a stage's room pool uses unusual door
+        // coordinates, preserve the old count-based fallback before considering any room.
+        List<Template> candidates = !exact.isEmpty() ? exact : (!sameCount.isEmpty() ? sameCount : any);
+        double total = 0;
         for (Template t : candidates) total += t.weight;
         if (total <= 0) return null;
-        double roll=random.nextDouble()*total;
+        double roll = random.nextDouble() * total;
         for (Template t : candidates) {
-            roll-=t.weight;
-            if (roll<=0) return t;
+            roll -= t.weight;
+            if (roll <= 0) return t;
         }
-        return candidates.isEmpty() ? null : candidates.get(candidates.size()-1);
+        return candidates.isEmpty() ? null : candidates.get(candidates.size() - 1);
+    }
+
+    private static boolean hasDoor(Template room, int x, int y) {
+        for (Door door : room.doors)
+            if (door.exists && door.x == x && door.y == y) return true;
+        return false;
+    }
+
+    /** Compatibility overload for callers that only know the desired door count. */
+    public Template chooseDefault(Random random, int doorCount) {
+        boolean[] doors = {false, false, false, false};
+        for (int i = 0; i < Math.min(4, Math.max(0, doorCount)); i++) doors[i] = true;
+        return chooseDefault(random, doors);
     }
 
     private static Template readRoom(ByteBuffer b) {
