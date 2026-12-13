@@ -941,9 +941,9 @@ public final class Game {
                 switch (p.type) {
                     case P_HEART: if (hp >= maxHp) ok = false; else hp = Math.min(maxHp, hp + 2); break;
                     case P_HALF: if (hp >= maxHp) ok = false; else hp = Math.min(maxHp, hp + 1); break;
-                    case P_COIN: coins++; break;
-                    case P_BOMB: bombs++; break;
-                    default: keys++;
+                    case P_COIN: if (coins >= 99) ok = false; else coins = Math.min(99, coins + 1); break;
+                    case P_BOMB: if (bombs >= 99) ok = false; else bombs = Math.min(99, bombs + 1); break;
+                    default: if (keys >= 99) ok = false; else keys = Math.min(99, keys + 1);
                 }
                 if (ok) { p.taken = true; p.a.play("Collect", true); audioEvents.add("pickup"); }
             }
