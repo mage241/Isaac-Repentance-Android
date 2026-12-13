@@ -950,8 +950,10 @@ public final class Game {
         int tint = e.hurt > 0 ? 0xFFFF8080 : 0xFFFFFFFF;
         float sx = (e.type == GAPER || e.type == FROWNING_GAPER || e.type == PACER || e.type == MONSTRO || e.type == GUSHER
                 || e.type == MAGGOT || e.type == CHARGER) ? e.faceX : 1f;
-        if (((e.type == GAPER || e.type == FROWNING_GAPER || e.type == PACER) && e.a.animName().equals("WalkVert"))
-                || (e.type == MAGGOT && !e.a.animName().equals("Move Hori"))) sx = 1f;
+        if (((e.type == GAPER || e.type == FROWNING_GAPER || e.type == PACER || e.type == GUSHER)
+                    && e.a.animName().equals("WalkVert"))
+                || (e.type == MAGGOT && !e.a.animName().equals("Move Hori"))
+                || (e.type == CHARGER && !e.a.animName().endsWith("Hori"))) sx = 1f;
         e.a.draw(g, e.x, e.y, sx, 1f, 0f, tint);
         if (e.a2 != null) e.a2.draw(g, e.x, e.y, sx, 1f, 0f, tint);
     }
