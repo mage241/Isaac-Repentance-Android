@@ -90,11 +90,13 @@ java -cp out DesktopTest <extracted resources/gfx> <screenshot folder> <seed> <t
 
 ### Collectible tear behaviours (December 2026)
 
-Two additional collectibles are now included in the supported pedestal pool:
+The supported pedestal pool now includes additional effects for Spoon Bender, My Reflection, Heart, Raw Liver, Skeleton Key, A Dollar, Boom, Dessert, Rotten Meat, Wooden Spoon and The Belt, alongside the previously supported items:
 - Spoon Bender (ID 3): player tears steer toward the nearest visible living enemy within a limited acquisition radius.
 - My Reflection (ID 5): player tears curve back toward Isaac near the end of their normal flight and disappear when they return close to him.
 
 These effects are applied only while the corresponding collectible is owned. They are native approximations using the prototype's tear simulation; they do not reproduce the original engine's exact tear flags, collision rules, or animation timing.
+
+The simple stat/resource effects include permanent health increases, resource grants (keys, coins and bombs), and speed increases. These are native approximations and do not yet reproduce all original item interactions or item-pool rules.
 
 ### Enemy AI expansion (December 2026)
 
