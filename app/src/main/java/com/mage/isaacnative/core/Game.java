@@ -1151,9 +1151,9 @@ public final class Game {
             float ry = MID_Y - 12f * scale + (r.gy - 2) * 15f * scale;
             hud("ui/minimap2.anm2", anim).draw(g, rx, ry, scale);
             if (r.type == Floor.TREASURE) {
-                hud("ui/minimap_icons.anm2", "IconTreasureRoom").draw(g, rx, ry, scale);
+                hud("ui/minimap_icons.anm2", "IconTreasureRoom").draw(g, rx - 2f * scale, ry - 2f * scale, scale);
             } else if (r.type == Floor.BOSS) {
-                hud("ui/minimap_icons.anm2", "IconBoss").draw(g, rx, ry, scale);
+                hud("ui/minimap_icons.anm2", "IconBoss").draw(g, rx - 2f * scale, ry - 2f * scale, scale);
             }
         }
     }
