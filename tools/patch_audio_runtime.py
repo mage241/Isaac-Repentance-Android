@@ -188,7 +188,7 @@ s = once(s, "    private final AndroidGfx gfx;\n",
     private float pauseMenuScale = 1f, pauseMenuOx, pauseMenuOy;
 """, "original pause menu state")
 s = once(s, "    private final RectF pauseBtn = new RectF(), resumeBtn = new RectF(), quitBtn = new RectF();",
-         "    private final RectF pauseBtn = new RectF(), resumeBtn = new RectF(), optionsBtn = new RectF(), quitBtn = new RectF();",
+         "    private final RectF pauseBtn = new RectF(), mapBtn = new RectF(), resumeBtn = new RectF(), optionsBtn = new RectF(), quitBtn = new RectF();",
          "pause menu hit targets")
 s = once(s, "        this.gfx = new AndroidGfx(store);\n        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;",
          "        this.gfx = new AndroidGfx(store);\n        this.assets = store;\n        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;",
@@ -233,6 +233,7 @@ s = once(s, """    public void togglePause() {
 """    public void togglePause() {
         if (!paused) {
             paused = true;
+            game.mapExpanded = false;
             pauseOverlayVisible = true;
             pauseOptions = false;
             pauseOpening = true;
@@ -306,6 +307,7 @@ s = once(s, """            backgrounded = true;
             checkpointRequested = true;""",
 """            backgrounded = true;
             paused = true;
+            game.mapExpanded = false;
             pauseOverlayVisible = true;
             pauseOptions = false;
             pauseOpening = false;
@@ -337,8 +339,15 @@ s = once(s, """    private void layoutPause() {
     }""",
 """    private void layoutPause() {
         int w = getWidth(), h = getHeight();
-        float m = 10f * density, sz = 44f * density;
-        pauseBtn.set(w - m - sz, m, w - m, m + sz);
+        float gameScale = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);
+        if (gameScale <= 0f) gameScale = 1f;
+        float gameOx = (w - Game.ROOM_W * gameScale) / 2f;
+        float gameOy = (h - Game.ROOM_H * gameScale) / 2f;
+        // Keep the Android pause control clear of the original minimap.
+        pauseBtn.set(gameOx + 112f * gameScale, gameOy + 10f * gameScale,
+                     gameOx + 156f * gameScale, gameOy + 54f * gameScale);
+        mapBtn.set(gameOx + (Game.ROOM_W - 74f) * gameScale, gameOy + 8f * gameScale,
+                   gameOx + Game.ROOM_W * gameScale, gameOy + 86f * gameScale);
         pauseMenuScale = Math.min(w / 480f, h / 270f);
         if (pauseMenuScale <= 0f) pauseMenuScale = 1f;
         pauseMenuOx = (w - 480f * pauseMenuScale) / 2f;
@@ -388,6 +397,20 @@ s = once(s, """        if (paused) {
                     closePause(true);
                 }
             }
+            return true;
+        }
+        if (game.mapExpanded) {
+            if (action == MotionEvent.ACTION_UP) {
+                boolean pauseTap = pauseBtn.contains(e.getX(), e.getY());
+                game.mapExpanded = false;
+                if (audio != null) audio.play("ui_back");
+                if (pauseTap) togglePause();
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP && mapBtn.contains(e.getX(), e.getY())) {
+            game.mapExpanded = true;
+            if (audio != null) audio.play("ui_select");
             return true;
         }""", "pause and options touch actions")
 s = once(s, """        if (paused) {
