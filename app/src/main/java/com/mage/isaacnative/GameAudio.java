@@ -139,7 +139,7 @@ final class GameAudio {
         }
         String[] hints = {
             "diptera sonata", "the cellar layer", "the caves layer", "catacombs layer",
-            "the depths layer", "the womb layer", "cathedral layer", "sheol layer"
+            "the depths", "the womb", "cathedral", "sheol", "the chest", "dark room", "corpse", "home"
         };
         int stage = Math.min(floorNo / 2, hints.length - 1);
         File selected = bestMatch(musicFiles, hints[stage]);
