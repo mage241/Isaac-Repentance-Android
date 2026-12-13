@@ -8,12 +8,14 @@ No copyrighted game files are bundled. Players must supply files extracted from 
 
 Choose a ZIP whose root contains:
 
-- `resources/gfx/` — required base graphics and animation files
-- `resources/` — other extracted base data (stored for future loaders)
-- `resources.fr/` — optional French localization resources
+- `resources/gfx/` — shared Rebirth/base graphics and animation files
+- `resources-dlc3/gfx/` — Repentance DLC graphics and animations
+- `resources-dlc4/gfx/` — Repentance+ graphics and animations (takes priority over DLC3 and base files)
+- `resources/`, `resources-dlc3/`, `resources-dlc4/` — the corresponding extracted data trees
+- `resources.fr/`, `resources-dlc3.fr/`, `resources-dlc4.fr/` — optional French resource overlays
 - `mods/<mod-folder>/...` — optional mods included in the same archive
 
-The importer stores the supported trees privately in the app, validates paths and size limits, stages the new import, and only replaces the previous import after successful validation. A legacy `res/gfx` import remains readable.
+The importer stores these trees privately in the app, validates paths and size limits, stages the new import, and only replaces the previous import after successful validation. Graphics/data lookup now follows DLC4 → DLC3 → base precedence, with French overlays and mod overrides. A legacy `res/gfx` import remains readable. The uncompressed import safety ceiling is 3 GiB.
 
 ## Current mod support
 
@@ -74,7 +76,7 @@ The menu and touch-action labels have English/French toggles. When French is sel
 - Tears, movement, bombs, keys, coins, hearts, rocks, treasure rewards, and a small hand-coded item pool
 - Landscape touch controls
 
-Original `.stb` room pools are now selected across the main Basement, Caves, Depths, Womb, Cathedral, Sheol, Chest, Dark Room, Corpse and Home progression. This remains partial: the current renderer only accepts standard 15x9 default rooms and maps a small subset of original spawn entities. The ten main progression chapters now select their matching imported backdrop images; several later chapters reuse a nearby rock sheet where no dedicated sheet is currently wired. Floor topology, room geometry and boss logic are still prototype implementations. Audio playback is wired through the shared Android GameAudio service. The app reads player-imported resources/sounds.xml and resources/music.xml catalogs when available, loads extracted WAV/OGG/MP3 files from its private resources/sfx and resources/music folders, and routes title, stage, boss, death, UI, combat, pickup, door and explosion events. Music/SFX volume controls are connected live to the Options screen. The project repository does not bundle proprietary game audio; the player imports legally obtained extracted assets. FSB soundbanks are not decoded by the Android player and must be extracted to supported WAV/OGG files first. The exact sample-to-event mappings still depend on the imported Repentance+ sounds.xml and filenames.
+Original `.stb` room pools are now selected across the main Basement, Caves, Depths, Womb, Cathedral, Sheol, Chest, Dark Room, Corpse and Home progression. This remains partial: the current renderer only accepts standard 15x9 default rooms and maps a small subset of original spawn entities. The ten main progression chapters now select their matching imported backdrop images; several later chapters reuse a nearby rock sheet where no dedicated sheet is currently wired. Floor topology, room geometry and boss logic are still prototype implementations. Audio playback is wired through the shared Android GameAudio service. The app reads player-imported resources/sounds.xml and resources/music.xml catalogs when available, loads extracted WAV/OGG/MP3 files from its private resources/sfx and resources/music folders, and routes title, stage, boss, death, UI, combat, pickup, door and explosion events. Music/SFX volume controls are connected live to the Options screen. The project repository does not bundle proprietary game audio; the player imports legally obtained extracted assets. FSB soundbanks are not decoded by the Android player and must be extracted to supported WAV/OGG files first. **Audio event/track matching is still experimental and must not be treated as verified against a player's Repentance+ catalog.**
 
 ## Build
 
