@@ -164,17 +164,17 @@ if guard not in m:
 # activity-result handler. The uploaded source archive is an older save-aware
 # version, so patch its original resource-only handler here.
 m = m.replace(
-    '    private static final int REQ_ZIP = 1;\\n',
-    '    private static final int REQ_ZIP = 1;\\n'
-    '    private static final int REQ_SFX_ZIP = 2;\\n'
-    '    private static final int REQ_MUSIC_ZIP = 3;\\n', 1)
+    '    private static final int REQ_ZIP = 1;\n',
+    '    private static final int REQ_ZIP = 1;\n'
+    '    private static final int REQ_SFX_ZIP = 2;\n'
+    '    private static final int REQ_MUSIC_ZIP = 3;\n', 1)
 
 if 'requestSfxImport()' not in m:
     m = m.replace(
-        '    @Override public String status() { return status; }\\n',
-        '    @Override public String status() { return status; }\\n'
-        '    @Override public int sfxCount() { return AssetStore.importedAudioCount(this, "sfx"); }\\n'
-        '    @Override public int musicCount() { return AssetStore.importedAudioCount(this, "music"); }\\n', 1)
+        '    @Override public String status() { return status; }\n',
+        '    @Override public String status() { return status; }\n'
+        '    @Override public int sfxCount() { return AssetStore.importedAudioCount(this, "sfx"); }\n'
+        '    @Override public int musicCount() { return AssetStore.importedAudioCount(this, "music"); }\n', 1)
 
 old_picker = '''    @Override public void requestImport() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -198,8 +198,8 @@ if old_picker in m:
 elif 'private void requestZip(int requestCode)' not in m:
     raise SystemExit('Resource ZIP picker method not found')
 
-start = m.find('    @Override\\n    protected void onActivityResult(int req, int res, Intent data) {')
-end = m.find('\\n    @Override\\n    protected void onPause()', start)
+start = m.find('    @Override\n    protected void onActivityResult(int req, int res, Intent data) {')
+end = m.find('\n    @Override\n    protected void onPause()', start)
 if start < 0 or end < 0:
     raise SystemExit('Activity result handler boundaries not found')
 handler = '''    @Override
