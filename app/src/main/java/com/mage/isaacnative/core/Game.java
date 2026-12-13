@@ -157,13 +157,17 @@ public final class Game {
         newFloor();
     }
 
-    void newFloor() {
+    void loadStageRoomCatalog() {
         int stageIndex = Math.min(floorNo / 2, 3);
         if (stageRoomCatalogIndex != stageIndex) {
             String[] roomFiles = {"01.basement.stb", "02.cellar.stb", "04.caves.stb", "05.catacombs.stb"};
             stageRoomCatalog = StageRoomCatalog.load(loader, roomFiles[stageIndex]);
             stageRoomCatalogIndex = stageIndex;
         }
+    }
+
+    void newFloor() {
+        loadStageRoomCatalog();
         floor = Floor.generate(rnd, floorNo);
         String nm = THEME_NAMES[Math.min(floorNo / 2, 3)] + " " + ROMAN[floorNo % 2];
         cur = floor.start;
@@ -965,7 +969,9 @@ public final class Game {
         seed = state.seed;
         if (state.random != null) rnd = state.random;
         else rnd.setSeed(state.seed);
-        floorNo=state.floorNo; hp=state.hp; maxHp=state.maxHp;
+        floorNo=state.floorNo;
+        loadStageRoomCatalog();
+        hp=state.hp; maxHp=state.maxHp;
         bombs=state.bombs; keys=state.keys; coins=state.coins;
         tearLife=state.tearLife; activeItem=state.activeItem; charge=state.charge;
         kills=state.kills; roomsCleared=state.roomsCleared;
