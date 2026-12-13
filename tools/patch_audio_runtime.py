@@ -172,10 +172,10 @@ s = once(s, """                        for (String event : game.drainAudioEvents
                         audio.updateMusic(game.floorNo, game.bossActive());""", """                        for (String event : game.drainAudioEvents()) audio.play(event);
                         if (game.dead) audio.playDeathMusic();
                         else audio.updateMusic(game.floorNo, game.bossActive());""", "death and floor music")
-s = once(s, "import com.mage.isaacnative.core.Game;\\n",
-         "import com.mage.isaacnative.core.Game;\\nimport com.mage.isaacnative.core.Anm2;\\nimport com.mage.isaacnative.core.Anm2Instance;\\n",
+s = once(s, "import com.mage.isaacnative.core.Game;\n",
+         "import com.mage.isaacnative.core.Game;\nimport com.mage.isaacnative.core.Anm2;\nimport com.mage.isaacnative.core.Anm2Instance;\n",
          "original pause menu animation imports")
-s = once(s, "    private final AndroidGfx gfx;\\n",
+s = once(s, "    private final AndroidGfx gfx;\n",
          """    private final AndroidGfx gfx;
     private final AssetStore assets;
     private Anm2Instance pauseArt, pauseCursor;
@@ -190,10 +190,10 @@ s = once(s, "    private final AndroidGfx gfx;\\n",
 s = once(s, "    private final RectF pauseBtn = new RectF(), resumeBtn = new RectF(), quitBtn = new RectF();",
          "    private final RectF pauseBtn = new RectF(), resumeBtn = new RectF(), optionsBtn = new RectF(), quitBtn = new RectF();",
          "pause menu hit targets")
-s = once(s, "        this.gfx = new AndroidGfx(store);\\n        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;",
-         "        this.gfx = new AndroidGfx(store);\\n        this.assets = store;\\n        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;",
+s = once(s, "        this.gfx = new AndroidGfx(store);\n        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;",
+         "        this.gfx = new AndroidGfx(store);\n        this.assets = store;\n        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;",
          "pause asset store")
-s = once(s, "        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;\\n",
+s = once(s, "        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;\n",
          """        this.audio = sharedAudio == null ? new GameAudio(c) : sharedAudio;
         try {
             Anm2 pauseAnm = assets.anm2("ui/pausescreen.anm2");
