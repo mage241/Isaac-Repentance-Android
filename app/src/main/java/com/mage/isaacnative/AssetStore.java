@@ -113,7 +113,7 @@ public final class AssetStore implements Loader {
                     if (e.isDirectory()) continue;
                     if (++count > MAX_FILES) throw new IOException("ZIP contains too many files.");
 
-                    String name = e.getName().replace('\\\\', '/').toLowerCase(Locale.ROOT);
+                    String name = e.getName().replace('\\', '/').toLowerCase(Locale.ROOT);
                     if (!name.startsWith("resources/")) continue;
                     String rel = name.substring("resources/".length());
                     boolean isGfx = rel.startsWith("gfx/");
@@ -151,7 +151,7 @@ public final class AssetStore implements Loader {
             }
 
             try (OutputStream os = new FileOutputStream(new File(stage, "ready.txt"))) {
-                os.write(("files=" + gfxCount + "\\n").getBytes("UTF-8"));
+                os.write(("files=" + gfxCount + "\n").getBytes("UTF-8"));
             }
 
             // Same-filesystem renames keep the previous import recoverable until the new one is in place.
