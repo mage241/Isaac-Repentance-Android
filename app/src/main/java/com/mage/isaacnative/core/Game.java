@@ -123,7 +123,8 @@ public final class Game {
     public float dmg = 3.5f; float tearDelay = 10f, speed = 2.8f, tearSpeed = 6f; int tearLife = 30; boolean triple;
     int bodyDir, headDir, fireCd, headShoot, eyeSide, invuln, activeItem = -1, charge, doorCd;
     public int tick, floorNo, deadTimer, fade, msgTimer, kills, roomsCleared;
-    public boolean dead, godMode, paused;
+    public boolean dead, godMode;
+    public volatile boolean paused;
     Anm2Instance pauseScreen;
     String msg1 = "", msg2 = "";
     final List<Integer> owned = new ArrayList<>();
