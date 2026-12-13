@@ -130,5 +130,81 @@ stats = """    final class StatsScreen extends Screen {
     }"""
 s = s[:start] + stats + s[end:]
 
-p.write_text(s)
-print("Applied stats paper cleanup and mobile touch/menu interaction polish.")
+# Replace the generic options panel with the game's own animated option rows.
+# Only expose settings that this Android build actually implements: Music and SFX.
+opt_start = s.index("    final class OptionsScreen extends Screen {")
+stats_start = s.index("    final class StatsScreen extends Screen {", opt_start)
+options = """    final class OptionsScreen extends Screen {
+        private Anm2Instance background, paperTop, paperMiddle, paperBottom;
+        private Anm2Instance musicRow, sfxRow;
+        private boolean assetsLoaded;
+
+        OptionsScreen() {
+            try {
+                Anm2 menu = assets.anm2("ui/main menu/optionsmenu.anm2");
+                background = new Anm2Instance(menu);
+                background.play("Background", true);
+                paperTop = new Anm2Instance(menu);
+                paperTop.play("PaperTop", true);
+                paperMiddle = new Anm2Instance(menu);
+                paperMiddle.play("PaperMiddle", true);
+                paperBottom = new Anm2Instance(menu);
+                paperBottom.play("PaperBottom", true);
+                musicRow = new Anm2Instance(menu);
+                musicRow.play("Music", true);
+                sfxRow = new Anm2Instance(menu);
+                sfxRow.play("SFX", true);
+                assetsLoaded = background.has("Background") && musicRow.has("Music") && sfxRow.has("SFX");
+            } catch (Exception ignored) {
+                assetsLoaded = false;
+            }
+        }
+
+        private int clamp(int value) { return Math.max(0, Math.min(10, value)); }
+
+        @Override void draw(Gfx g, float t) {
+            if (!assetsLoaded) {
+                g.fillRect(0, 0, UiKit.VW, UiKit.VH, Color.BLACK);
+                return;
+            }
+            background.update(0.5f);
+            background.draw(g, 0, 0, 1f);
+
+            // The original paper is built from the game's three supplied ANM2 pieces.
+            paperTop.draw(g, 240, 20, 1f);
+            paperMiddle.draw(g, 240, 120, 1f);
+            paperBottom.draw(g, 240, 172, 1f);
+
+            // Each row animation contains its own handwritten label, slider and cursor.
+            // Frame 0..10 is the actual volume value; no replacement labels or boxes.
+            musicRow.setFrame(clamp(settings.musicVol));
+            musicRow.draw(g, 240, 88, 1f);
+            sfxRow.setFrame(clamp(settings.sfxVol));
+            sfxRow.draw(g, 240, 120, 1f);
+        }
+
+        private void changeVolume(boolean music, int delta) {
+            if (music) settings.musicVol = clamp(settings.musicVol + delta);
+            else settings.sfxVol = clamp(settings.sfxVol + delta);
+            save.saveSettings(settings);
+            host.setAudioVolumes(settings.musicVol, settings.sfxVol);
+            host.playUiSound("ui_select");
+        }
+
+        @Override void touch(float x, float y) {
+            // Tap either side of the native slider to decrease/increase its value.
+            if (y >= 78 && y <= 105 && x >= 184 && x <= 322) {
+                changeVolume(true, x < 275 ? -1 : 1);
+            } else if (y >= 110 && y <= 137 && x >= 184 && x <= 322) {
+                changeVolume(false, x < 275 ? -1 : 1);
+            } else if (y >= 218) {
+                save.saveSettings(settings);
+                pop();
+            }
+        }
+    }
+
+    p.write_text(s)
+    if "ui/main menu/optionsmenu.anm2" not in s or "musicRow.setFrame" not in s or "UiKit.panel(g, 28, 26, 424, 128)" in s:
+        raise SystemExit("Native options animation verification failed")
+    print("Options now renders original Repentance option animations and only implemented Music/SFX rows.")
