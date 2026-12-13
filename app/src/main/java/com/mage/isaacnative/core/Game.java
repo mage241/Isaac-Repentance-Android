@@ -69,9 +69,21 @@ public final class Game {
         {"51", "collectibles_051_pentagram.png", "PENTAGRAM", "DAMAGE UP"},
         {"45", "collectibles_045_yumheart.png", "YUM HEART", "ACTIVE ITEM"},
     };
-    static final String[] THEMES = {"01_basement", "02_cellar", "03_caves", "04_catacombs"};
-    static final String[] ROCKSHEET = {"rocks_basement", "rocks_cellar", "rocks_caves", "rocks_catacombs"};
-    static final String[] THEME_NAMES = {"BASEMENT", "CELLAR", "CAVES", "CATACOMBS"};
+    // Original extracted backdrop names for the ten main progression chapters.
+    static final String[] THEMES = {
+        "01_basement", "03_caves", "05_depths", "07_the womb",
+        "10_cathedral", "09_sheol", "11_chest", "12_darkroom",
+        "07x_corpse", "0gx_moms_bedroom"
+    };
+    static final String[] ROCKSHEET = {
+        "rocks_basement", "rocks_caves", "rocks_depths", "rocks_womb",
+        "rocks_cathedral", "rocks_sheol", "rocks_basement", "rocks_sheol",
+        "rocks_corpse", "rocks_basement"
+    };
+    static final String[] THEME_NAMES = {
+        "BASEMENT", "CAVES", "DEPTHS", "WOMB", "CATHEDRAL",
+        "SHEOL", "CHEST", "DARK ROOM", "CORPSE", "HOME"
+    };
     // Main progression stage pools; alternate floor variants share a room catalog.
     static final String[] STAGE_ROOM_FILES = {
         "01.basement.stb", "04.caves.stb", "07.depths.stb", "10.womb.stb",
@@ -204,7 +216,7 @@ public final class Game {
     void newFloor() {
         loadStageRoomCatalog();
         floor = Floor.generate(rnd, floorNo);
-        String nm = THEME_NAMES[Math.min(floorNo / 2, 3)] + " " + ROMAN[floorNo % 2];
+        String nm = THEME_NAMES[Math.min(floorNo / 2, THEME_NAMES.length - 1)] + " " + ROMAN[floorNo % 2];
         cur = floor.start;
         px = MID_X; py = MID_Y + 20; vx = vy = 0;
         enterRoom(cur, -1);
@@ -213,7 +225,7 @@ public final class Game {
 
     void say(String a, String b) { msg1 = a; msg2 = b; msgTimer = 90; }
 
-    int theme() { return Math.min(floorNo / 2, 3); }
+    int theme() { return Math.min(floorNo / 2, THEMES.length - 1); }
 
     // ---- room building ----------------------------------------------------------------------------------------
     boolean rockAt(int i, int j) { return i >= 0 && j >= 0 && i < GX && j < GY && cur.rock[i][j]; }
