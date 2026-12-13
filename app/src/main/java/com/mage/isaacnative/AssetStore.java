@@ -175,6 +175,7 @@ public final class AssetStore implements Loader {
         String metadataName = "sfx".equals(kind) ? "sounds.xml" : "music.xml";
         int count = 0;
         long bytes = 0;
+        boolean fsbFound = false;
         String stageCanon = audioStage.getCanonicalPath() + File.separator;
         try {
             InputStream opened = c.getContentResolver().openInputStream(uri);
@@ -187,6 +188,7 @@ public final class AssetStore implements Loader {
                     if (entry.isDirectory()) continue;
                     String original = entry.getName().replace('\\', '/');
                     String lower = original.toLowerCase(Locale.ROOT);
+                    if (lower.endsWith(".fsb")) { fsbFound = true; continue; }
                     String basename = original.substring(original.lastIndexOf('/') + 1);
                     if (metadataName.equalsIgnoreCase(basename)) {
                         if (!metadataStage.isFile()) {
@@ -238,7 +240,11 @@ public final class AssetStore implements Loader {
                     if (cb != null && count % 25 == 0) cb.onProgress(count, relative);
                 }
             }
-            if (count == 0) throw new IOException("No supported " + kind + " audio files found. Expected a " + kind + "/ folder with WAV/OGG/MP3 files.");
+            if (count == 0) {
+                if (fsbFound) throw new IOException("FSB soundbanks cannot be played directly on Android. Extract the bank into individual WAV/OGG samples, then import those files.");
+                String formats = "sfx".equals(kind) ? "WAV/OGG" : "OGG/MP3/WAV";
+                throw new IOException("No supported " + kind + " audio files found. Expected a " + kind + "/ folder with " + formats + " files.");
+            }
             File resources = new File(resRoot(c), "resources");
             File destination = new File(resources, kind);
             if (!destination.mkdirs() && !destination.isDirectory()) throw new IOException("Could not create installed audio folder.");
