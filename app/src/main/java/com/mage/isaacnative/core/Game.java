@@ -25,6 +25,8 @@ public final class Game {
      * (grey placeholder head); the 512x512 sheets do, so the pink Isaac comes from character_001b_isaac.png.
      */
     public static final String PLAYER_SHEET = "characters/costumes/character_001b_isaac.png";
+    public static final String DEFAULT_PLAYER_ANIMATION = "001.000_player.anm2";
+    private final CharacterDefinition character;
 
     // enemy types
     public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4;
@@ -104,8 +106,13 @@ public final class Game {
     final Map<String, Anm2Instance> hudA = new HashMap<>();
 
     public Game(Loader loader, long seed) {
+        this(loader, seed, CharacterDefinition.isaac());
+    }
+
+    public Game(Loader loader, long seed, CharacterDefinition character) {
         this.loader = loader;
         this.rnd = new Random(seed);
+        this.character = character == null ? CharacterDefinition.isaac() : character;
         restart();
     }
 
@@ -127,11 +134,16 @@ public final class Game {
 
     // ---- run / floor setup ---------------------------------------------------------------------------------
     public void restart() {
-        hp = maxHp = 6; bombs = 1; keys = 1; coins = 0; dmg = 3.5f; tearDelay = 10f; speed = 2.8f; tearSpeed = 6f;
+        hp = maxHp = character.maxHp;
+        bombs = character.bombs; keys = character.keys; coins = character.coins;
+        dmg = character.damage; tearDelay = character.tearDelay;
+        speed = character.speed; tearSpeed = character.tearSpeed;
         tearLife = 30; triple = false; activeItem = -1; charge = 0; owned.clear();
         dead = false; deadTimer = 0; invuln = 0; kills = 0; roomsCleared = 0; floorNo = 0;
-        Anm2 p = A("001.000_player.anm2");
-        p.sheets.put(0, PLAYER_SHEET);
+        Anm2 p = A(character.animationPath);
+        if (character.sheetPath != null && !character.sheetPath.isEmpty()) {
+            p.sheets.put(0, character.sheetPath);
+        }
         body = new Anm2Instance(p); head = new Anm2Instance(p);
         body.play("WalkDown", true); body.paused = true;
         head.play("HeadDown", true); head.paused = true;
