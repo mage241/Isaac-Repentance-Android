@@ -16,6 +16,7 @@ import java.io.StringWriter;
 public final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runnable {
     private final Game game;
     private final AndroidGfx gfx;
+    private GameAudio audio;
     private final float density;
     private final float stickRadius;
     private final boolean french;
@@ -36,6 +37,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         super(c);
         this.game = game;
         this.gfx = new AndroidGfx(store);
+        this.audio = new GameAudio(c);
         density = c.getResources().getDisplayMetrics().density;
         french = "fr".equals(AssetStore.getLanguage(c));
         stickRadius = 55f * density;
@@ -52,6 +54,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) {
+        if (audio == null || audio.isReleased()) audio = new GameAudio(getContext());
+        audio.updateMusic(game.floorNo, game.bossActive());
         running = true;
         thread = new Thread(this, "game-loop");
         thread.start();
@@ -60,6 +64,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     @Override public void surfaceDestroyed(SurfaceHolder h) {
         running = false;
         try { if (thread != null) thread.join(1000); } catch (InterruptedException ignored) {}
+        if (audio != null) audio.release();
     }
 
     // ---- touch -----------------------------------------------------------------
@@ -139,6 +144,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                     game.moveX = moveX; game.moveY = moveY;
                     game.aimX = aimX; game.aimY = aimY;
                     game.update();
+                    for (String event : game.drainAudioEvents()) audio.play(event);
+                    audio.updateMusic(game.floorNo, game.bossActive());
                     acc -= tick;
                     steps++;
                 }
