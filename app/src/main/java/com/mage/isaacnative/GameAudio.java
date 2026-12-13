@@ -146,9 +146,9 @@ final class GameAudio {
         if (!xml.isFile()) xml = new File(new File(resources, "content"), "music.xml");
         Element root = parseXml(xml);
         if (root == null) {
-            // Fallback for nonstandard extracts: retain the real imported OGG files.
+            // Without music.xml, only use imported tracks whose own filenames identify
+            // a known floor/boss. Never pick an arbitrary first OGG.
             for (File file : filesUnder(new File(resources, "music"))) {
-                // relativeTo already includes the leading "music/" directory.
                 musicTracks.add(new MusicTrack(file.getName(), relativeTo(resources, file), ""));
             }
             return;
@@ -277,8 +277,10 @@ final class GameAudio {
             int score = 0;
             for (String hint : hints) {
                 String h = normalize(hint);
-                if (name.equals(h + " wav") || name.equals(h + " ogg")) score += 12;
-                else if (name.contains(h)) score += Math.max(2, h.length());
+                // Filename fallback is intentionally exact: fuzzy substring matches
+                // often select unrelated sounds (for example a menu or ambience file).
+                if (name.equals(h) || name.equals(h + " wav") || name.equals(h + " ogg"))
+                    score = Math.max(score, 20);
             }
             if (score > bestScore) { bestScore = score; best = f; }
         }
@@ -339,12 +341,7 @@ final class GameAudio {
         for (MusicTrack t : musicTracks) {
             if (matches(t.name, new String[]{stage})) { selected = t; break; }
         }
-        if (selected == null) {
-            for (MusicTrack t : musicTracks) {
-                if (matches(t.name, new String[]{"diptera sonata", "the calm", "basement"})) { selected = t; break; }
-            }
-        }
-        if (selected == null && !musicTracks.isEmpty()) selected = musicTracks.get(0);
+        // Do not substitute an unrelated track when the stage name cannot be resolved.
         if (selected == null) return null;
         File f = resolveAudio(resourcesRoot, selected.path, "music");
         if (f == null || !f.isFile()) f = resolveAudio(resourcesRoot, selected.intro, "music");
