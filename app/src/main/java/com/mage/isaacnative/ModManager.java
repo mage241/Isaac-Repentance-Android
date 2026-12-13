@@ -19,7 +19,6 @@ import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import com.mage.isaacnative.core.CharacterDefinition;
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
@@ -94,8 +93,6 @@ public final class ModManager {
                 f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
                 f.setFeature("http://xml.org/sax/features/external-general-entities", false);
                 f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-                f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-                f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
                 Document d = f.newDocumentBuilder().parse(manifest);
                 org.w3c.dom.Element e = d.getDocumentElement();
                 String name = attr(e, "name", dir.getName());
@@ -151,8 +148,6 @@ public final class ModManager {
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             f.setFeature("http://xml.org/sax/features/external-general-entities", false);
             f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             Document d = f.newDocumentBuilder().parse(metadata);
             NodeList names = d.getElementsByTagName("name");
             if (names.getLength() > 0) {
