@@ -123,7 +123,8 @@ public final class Game {
     public float dmg = 3.5f; float tearDelay = 10f, speed = 2.8f, tearSpeed = 6f; int tearLife = 30; boolean triple;
     int bodyDir, headDir, fireCd, headShoot, eyeSide, invuln, activeItem = -1, charge, doorCd;
     public int tick, floorNo, deadTimer, fade, msgTimer, kills, roomsCleared;
-    public boolean dead, godMode;
+    public boolean dead, godMode, paused;
+    Anm2Instance pauseScreen;
     String msg1 = "", msg2 = "";
     final List<Integer> owned = new ArrayList<>();
     final List<String> audioEvents = new ArrayList<>();
@@ -485,8 +486,15 @@ public final class Game {
         return y < 0 ? 2 : 0;
     }
 
+    public void togglePause() {
+        if (dead) return;
+        paused = !paused;
+        pauseScreen = paused ? inst("ui/pausescreen.anm2", "Appear") : null;
+    }
+
     public void update() {
         tick++;
+        if (paused) { if (pauseScreen != null) pauseScreen.update(1f); return; }
         if (fade > 0) fade--;
         if (msgTimer > 0) msgTimer--;
         if (dead) {
@@ -1074,15 +1082,17 @@ public final class Game {
             for (int c = 0; c < 4; c++) g.fillRect(20 + c * 7, 92 + 18, 6, 3, c < charge ? 0xFFFFE060 : 0xFF404040);
         }
 
-        // minimap
+        // Original Repentance minimap room animations.
         float mx0 = ROOM_W - 70, my0 = 12;
+        hud("ui/minimap1.anm2", "Frame").draw(g, mx0 + 4, my0 + 4, 1f);
         for (Floor.Room r : floor.rooms) {
             if (!r.seen) continue;
-            int col = r == cur ? 0xFFFFFFFF : r.visited ? 0xCCB0B0B0 : 0x88606060;
-            if (!r.visited && r.type == Floor.BOSS) col = 0xCCA03030;
-            if (!r.visited && r.type == Floor.TREASURE) col = 0xCCC8A020;
-            g.fillRect(mx0 + (r.gx - 2) * 9, my0 + (r.gy - 2) * 7, 8, 6, col);
+            String anim = r == cur ? "RoomCurrent" : r.visited ? "RoomVisited" : "RoomUnvisited";
+            float rx = mx0 + 9 + (r.gx - 2) * 9;
+            float ry = my0 + 9 + (r.gy - 2) * 8;
+            hud("ui/minimap1.anm2", anim).draw(g, rx, ry, 1f);
         }
+        if (paused && pauseScreen != null) pauseScreen.draw(g, MID_X, MID_Y, 1f);
         // messages
         if (msgTimer > 0) {
             int a = Math.min(255, msgTimer * 12) << 24;
