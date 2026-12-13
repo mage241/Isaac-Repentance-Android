@@ -149,6 +149,7 @@ public final class Game {
     public final List<Enemy> enemies = new ArrayList<>();
     final List<PTear> tears = new ArrayList<>();
     final List<Fx> fxs = new ArrayList<>();
+    final List<Fx> bloodStains = new ArrayList<>();
     public final List<Pickup> pickups = new ArrayList<>();
     final List<BombE> bombList = new ArrayList<>();
     public final List<Door> doors = new ArrayList<>();
@@ -380,7 +381,7 @@ public final class Game {
         for (int d = 0; d < 4; d++) { Floor.Room n = floor.neighbor(r, d); if (n != null) n.seen = true; }
         if (r.type == Floor.TREASURE) r.unlocked = true;
 
-        enemies.clear(); tears.clear(); fxs.clear(); pickups.clear(); bombList.clear(); doors.clear();
+        enemies.clear(); tears.clear(); fxs.clear(); bloodStains.clear(); pickups.clear(); bombList.clear(); doors.clear();
         for (float[] s : r.spawns) if (!r.cleared) spawnEnemy((int) s[0], s[1], s[2]);
         for (float[] p : r.pickups) addPickup((int) p[0], p[1], p[2], false);
         r.pickups.clear();
@@ -802,6 +803,12 @@ public final class Game {
                 if (invuln == 60) { float m = (float) Math.max(1, Math.hypot(px - e.x, py - e.y)); vx += (px - e.x) / m * 4; vy += (py - e.y) / m * 4; }
             }
             if (e.hp <= 0) {
+                Fx stain = new Fx();
+                stain.x = e.x; stain.y = e.y;
+                String stainSize = e.type == MONSTRO ? "Size6BloodStains" : e.r >= 14 ? "Size3BloodStains" : "Size2BloodStains";
+                stain.a = inst("1000.007_blood splat.anm2", stainSize);
+                stain.a.paused = true;
+                bloodStains.add(stain);
                 Fx f = new Fx(); f.x = e.x; f.y = e.y - 4; f.a = inst("1000.002_blood explosion.anm2", e.type == MONSTRO ? "Poof_Large1" : "Poof_Small");
                 f.sx = e.type == MONSTRO ? 1.6f : 1f; fxs.add(f);
                 kills++; audioEvents.add("enemy_death"); it.remove();
@@ -997,6 +1004,9 @@ public final class Game {
         Anm2Instance rk = rockInst();
         for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++)
             if (cur.rock[i][j]) { rk.play("normal", true); rk.setFrame(cur.rockVar[i][j]); rk.paused = true; rk.draw(g, cellX(i), cellY(j), 1f); }
+
+        // Persistent blood decals use the original game's stain animation sheet.
+        for (Fx stain : bloodStains) stain.a.draw(g, stain.x, stain.y, 1f);
 
         if (pedestal != null) {
             g.drawRegion("items/levelitem_001_itemaltar.png", 0, 0, 32, 32, new float[]{1, 0, 0, 1, pedX - 16, pedY - 24}, 0xFFFFFFFF);
