@@ -129,7 +129,7 @@ public final class ModManager {
     }
     private static String safeAssetPath(String raw) {
         if (raw == null) return "";
-        String p = raw.replace('\\\\', '/').toLowerCase(Locale.ROOT);
+        String p = raw.replace('\\', '/').toLowerCase(Locale.ROOT);
         if (p.startsWith("/") || p.matches("^[a-zA-Z]:.*")) return "";
         for (String part : p.split("/")) if ("..".equals(part)) return "";
         return p;
