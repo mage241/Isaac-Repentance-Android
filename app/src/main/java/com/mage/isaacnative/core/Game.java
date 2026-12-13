@@ -56,6 +56,12 @@ public final class Game {
     static final String[] THEMES = {"01_basement", "02_cellar", "03_caves", "04_catacombs"};
     static final String[] ROCKSHEET = {"rocks_basement", "rocks_cellar", "rocks_caves", "rocks_catacombs"};
     static final String[] THEME_NAMES = {"BASEMENT", "CELLAR", "CAVES", "CATACOMBS"};
+    // Main progression stage pools; alternate floor variants share a room catalog.
+    static final String[] STAGE_ROOM_FILES = {
+        "01.basement.stb", "04.caves.stb", "07.depths.stb", "10.womb.stb",
+        "15.cathedral.stb", "14.sheol.stb", "17.chest.stb", "16.dark room.stb",
+        "33.corpse.stb", "35.home.stb"
+    };
     static final String[] ROMAN = {"I", "II"};
 
     // ---- entities --------------------------------------------------------------------------
@@ -172,10 +178,9 @@ public final class Game {
     }
 
     void loadStageRoomCatalog() {
-        int stageIndex = Math.min(floorNo / 2, 3);
+        int stageIndex = Math.min(Math.max(0, floorNo / 2), STAGE_ROOM_FILES.length - 1);
         if (stageRoomCatalogIndex != stageIndex) {
-            String[] roomFiles = {"01.basement.stb", "02.cellar.stb", "04.caves.stb", "05.catacombs.stb"};
-            stageRoomCatalog = StageRoomCatalog.load(loader, roomFiles[stageIndex]);
+            stageRoomCatalog = StageRoomCatalog.load(loader, STAGE_ROOM_FILES[stageIndex]);
             stageRoomCatalogIndex = stageIndex;
         }
     }
