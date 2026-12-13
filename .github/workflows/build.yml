@@ -58,7 +58,6 @@ jobs:
           set -e
           FILES=(
             app/src/main/java/com/mage/isaacnative/AssetStore.java
-            app/src/main/java/com/mage/isaacnative/MainActivity.java
             app/src/main/java/com/mage/isaacnative/AndroidGfx.java
             app/src/main/java/com/mage/isaacnative/core/Gfx.java
             app/src/main/java/com/mage/isaacnative/GameAudio.java
@@ -162,6 +161,9 @@ jobs:
       - name: Integrate imported audio and room camera transitions
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_gameview_transitions.py
+      - name: Add separate SFX and music ZIP controls
+        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        run: python3 tools/patch_audio_import_ui.py
 
       - name: Upload unpacked source for inspection
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
