@@ -67,6 +67,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         if (audio != null) audio.release();
     }
 
+    public void togglePause() { game.togglePause(); }
+
     // ---- touch -----------------------------------------------------------------
 
     @Override
@@ -78,6 +80,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             case MotionEvent.ACTION_POINTER_DOWN: {
                 int id = e.getPointerId(idx);
                 float x = e.getX(idx), y = e.getY(idx);
+                if (game.paused) { game.togglePause(); break; }
                 if (game.dead) { game.tapPressed = true; break; }
                 if (inButton(x, y, bombX(), btnY())) { game.bombPressed = true; btnPtr1 = id; break; }
                 if (inButton(x, y, itemX(), btnY())) { game.itemPressed = true; btnPtr2 = id; break; }
