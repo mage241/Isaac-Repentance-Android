@@ -94,7 +94,7 @@ public final class AssetStore implements Loader {
 
     private static String safeRelative(String raw) {
         if (raw == null) return null;
-        String p = raw.replace('\\\\', '/');
+        String p = raw.replace('\\', '/');
         if (p.startsWith("/") || p.matches("^[a-zA-Z]:.*")) return null;
         String[] parts = p.split("/");
         for (String part : parts) if ("..".equals(part)) return null;
@@ -177,7 +177,7 @@ public final class AssetStore implements Loader {
                     if (entry.isDirectory()) continue;
                     if (++fileCount > MAX_FILES) throw new IOException("ZIP contains too many files.");
 
-                    String original = entry.getName().replace('\\\\', '/');
+                    String original = entry.getName().replace('\\', '/');
                     String normalized = original.toLowerCase(Locale.ROOT);
                     String prefix;
                     if (normalized.startsWith("resources/")) prefix = "resources/";
