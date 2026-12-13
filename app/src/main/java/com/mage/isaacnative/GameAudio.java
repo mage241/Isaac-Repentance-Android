@@ -48,6 +48,9 @@ final class GameAudio {
         preload(sfx, "item", "item raise", "item_raise", "power up");
         preload(sfx, "door", "door heavy open", "metaldooropen", "door open");
         preload(sfx, "clear", "door heavy open", "metaldooropen");
+        preload(sfx, "active_item", "item_raise");
+        preload(sfx, "boss_jump", "monstros lung charge");
+        preload(sfx, "boss_spit", "monstros lung barf 01");
 
         musicFiles.addAll(filesUnder(AssetStore.audioDirectory(context, "music")));
     }
