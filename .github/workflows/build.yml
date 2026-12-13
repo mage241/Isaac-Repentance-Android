@@ -58,6 +58,8 @@ jobs:
           set -e
           FILES=(
             app/src/main/java/com/mage/isaacnative/AssetStore.java
+            app/src/main/java/com/mage/isaacnative/AndroidGfx.java
+            app/src/main/java/com/mage/isaacnative/core/Gfx.java
             app/src/main/java/com/mage/isaacnative/GameAudio.java
             app/src/main/java/com/mage/isaacnative/ModManager.java
             app/src/main/java/com/mage/isaacnative/core/Loader.java
