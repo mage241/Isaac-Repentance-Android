@@ -33,7 +33,8 @@ public final class Game {
 
     // enemy types
     public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4,
-            GUSHER = 5, HORF = 6, HOPPER = 7, MAGGOT = 8, CHARGER = 9;
+            GUSHER = 5, HORF = 6, HOPPER = 7, MAGGOT = 8, CHARGER = 9,
+            FROWNING_GAPER = 10, PACER = 11;
     // pickup types
     public static final int P_HEART = 0, P_HALF = 1, P_COIN = 2, P_BOMB = 3, P_KEY = 4;
 
@@ -276,8 +277,8 @@ public final class Game {
     int mapRoomEntity(StageRoomCatalog.Entity e) {
         if (e == null) return -1;
         switch (e.type) {
-            case 10: return e.variant == 1 ? GAPER : -1; // variant 0 is Frowning Gaper
-            case 11: return e.variant == 0 ? GUSHER : -1; // variant 1 is Pacer
+            case 10: return e.variant == 0 ? FROWNING_GAPER : e.variant == 1 ? GAPER : -1;
+            case 11: return e.variant == 0 ? GUSHER : e.variant == 1 ? PACER : -1;
             case 12: return e.variant == 0 ? HORF : -1;
             case 13: return e.variant == 0 ? FLY : -1;
             case 14: return e.variant == 0 ? POOTER : -1;
@@ -406,6 +407,8 @@ public final class Game {
         switch (type) {
             case FLY: e.hp = 4; e.r = 7; e.flying = true; e.a = inst("013.000_fly.anm2", "Fly"); break;
             case GAPER: e.hp = 14; e.r = 9; e.a = inst("010.001_gaper.anm2", "WalkHori"); e.a2 = inst("010.001_gaper.anm2", "Head"); break;
+            case FROWNING_GAPER: e.hp = 10; e.r = 9; e.a = inst("010.000_frowning gaper.anm2", "WalkHori"); e.a2 = inst("010.000_frowning gaper.anm2", "Head"); break;
+            case PACER: e.hp = 10; e.r = 9; e.a = inst("011.001_pacer.anm2", "WalkHori"); break;
             case POOTER: e.hp = 8; e.r = 8; e.flying = true; e.a = inst("014.000_pooter.anm2", "Fly"); e.cd = 40 + rnd.nextInt(60); break;
             case CLOTTY: e.hp = 15; e.r = 10; e.a = inst("015.000_clotty.anm2", "Idle"); e.cd = 20 + rnd.nextInt(30); break;
             case GUSHER: e.hp = 10; e.r = 10; e.a = inst("011.000_gusher.anm2", "WalkHori"); break;
@@ -592,7 +595,7 @@ public final class Game {
                     float m = (float) Math.hypot(e.vx, e.vy); if (m > 1.5f) { e.vx *= 1.5f / m; e.vy *= 1.5f / m; }
                     e.x += e.vx; e.y += e.vy; e.a.update(1f); break;
                 }
-                case GAPER: {
+                case GAPER: case FROWNING_GAPER: case PACER: {
                     if (e.cd > 0) { e.cd--; moveGround(e, e.tx, e.ty); }   // sidestepping around a rock
                     else if (!moveGround(e, dx / dist * 1.0f, dy / dist * 1.0f)) {
                         float sgn = rnd.nextBoolean() ? 1 : -1;
@@ -945,9 +948,9 @@ public final class Game {
 
     void drawEnemy(Gfx g, Enemy e) {
         int tint = e.hurt > 0 ? 0xFFFF8080 : 0xFFFFFFFF;
-        float sx = (e.type == GAPER || e.type == MONSTRO || e.type == GUSHER
+        float sx = (e.type == GAPER || e.type == FROWNING_GAPER || e.type == PACER || e.type == MONSTRO || e.type == GUSHER
                 || e.type == MAGGOT || e.type == CHARGER) ? e.faceX : 1f;
-        if ((e.type == GAPER && e.a.animName().equals("WalkVert"))
+        if (((e.type == GAPER || e.type == FROWNING_GAPER || e.type == PACER) && e.a.animName().equals("WalkVert"))
                 || (e.type == MAGGOT && !e.a.animName().equals("Move Hori"))) sx = 1f;
         e.a.draw(g, e.x, e.y, sx, 1f, 0f, tint);
         if (e.a2 != null) e.a2.draw(g, e.x, e.y, sx, 1f, 0f, tint);
