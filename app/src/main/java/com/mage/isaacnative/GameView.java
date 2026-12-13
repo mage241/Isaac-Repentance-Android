@@ -27,7 +27,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private volatile boolean running;
     private volatile String error;
     private Bitmap sceneBitmap, lastSceneBitmap, transitionBitmap;
-    private Canvas sceneCanvas;
+    private Canvas sceneCanvas, lastSceneCanvas;
     private int observedRoomX = Integer.MIN_VALUE, observedRoomY = Integer.MIN_VALUE;
     private int transitionDx, transitionDy, transitionFrames;
 
@@ -71,6 +71,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         running = false;
         try { if (thread != null) thread.join(1000); } catch (InterruptedException ignored) {}
         if (audio != null) audio.release();
+        if (sceneBitmap != null) { sceneBitmap.recycle(); sceneBitmap = null; sceneCanvas = null; }
+        if (lastSceneBitmap != null) { lastSceneBitmap.recycle(); lastSceneBitmap = null; lastSceneCanvas = null; }
+        if (transitionBitmap != null) { transitionBitmap.recycle(); transitionBitmap = null; }
     }
 
     public void togglePause() { game.togglePause(); }
@@ -221,6 +224,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         if (sceneBitmap == null) {
             sceneBitmap = Bitmap.createBitmap(Game.ROOM_W, Game.ROOM_H, Bitmap.Config.ARGB_8888);
             sceneCanvas = new Canvas(sceneBitmap);
+            lastSceneBitmap = Bitmap.createBitmap(Game.ROOM_W, Game.ROOM_H, Bitmap.Config.ARGB_8888);
+            lastSceneCanvas = new Canvas(lastSceneBitmap);
         }
         sceneCanvas.drawColor(Color.BLACK);
         gfx.canvas = sceneCanvas;
@@ -253,8 +258,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         }
         c.restore();
 
-        if (lastSceneBitmap != null) lastSceneBitmap.recycle();
-        lastSceneBitmap = sceneBitmap.copy(Bitmap.Config.ARGB_8888, false);
+        lastSceneCanvas.drawBitmap(sceneBitmap, 0, 0, null);
 
         drawButton(c, bombX(), btnY(), french ? "BOMBE" : "BOMB");
         drawButton(c, itemX(), btnY(), french ? "OBJET" : "ITEM");
