@@ -115,18 +115,18 @@ final class GameAudio {
 
     private static Map<String, String[]> soundAliases() {
         Map<String, String[]> m = new HashMap<>();
-        m.put("shoot", new String[]{"tear fire", "tear shoot", "tear shot", "isaac tear", "tear shoot"});
-        m.put("tearpoof", new String[]{"tear poof", "tearpoof", "tear impact", "tear hit", "poof small"});
+        m.put("shoot", new String[]{"tear fire", "tear shoot", "tear shot", "isaac tear", "isaac fire", "tear fire wet"});
+        m.put("tearpoof", new String[]{"tear poof", "tearpoof", "tear impact", "tearimpact", "tear impacts", "tearimpacts", "tear hit", "poof small"});
         m.put("player_damage", new String[]{"isaac hurt", "player hurt", "hurt grunt", "baby hurt", "isaac damage"});
-        m.put("player_death", new String[]{"isaac death", "player death", "death"});
+        m.put("player_death", new String[]{"isaac death", "isaac dies", "player death", "death screen"});
         m.put("enemy_hit", new String[]{"monster hurt", "monster hit", "enemy hit", "demon hit"});
         m.put("enemy_death", new String[]{"monster grunt", "monster death", "enemy death", "death burst"});
         m.put("bomb", new String[]{"bomb fuse", "bomb place", "bomb tick"});
         m.put("explosion", new String[]{"bomb explosion", "explosion"});
-        m.put("pickup_coin", new String[]{"coin pickup", "penny pickup", "coin"});
-        m.put("pickup_key", new String[]{"key pickup", "key"});
+        m.put("pickup_coin", new String[]{"coin pickup", "penny pickup", "coin collect", "coinpickup"});
+        m.put("pickup_key", new String[]{"key pickup", "key collect", "keypickup"});
         m.put("pickup_bomb", new String[]{"bomb pickup", "bomb collect"});
-        m.put("pickup_heart", new String[]{"heart pickup", "heart collect", "heart"});
+        m.put("pickup_heart", new String[]{"heart pickup", "heart collect", "heartpickup"});
         m.put("pickup", new String[]{"pickup", "collect"});
         m.put("item", new String[]{"item raise", "item get", "item pickup", "power up"});
         m.put("door", new String[]{"door heavy open", "metal door open", "door open", "door unlock"});
@@ -305,8 +305,8 @@ final class GameAudio {
 
     private File chooseMenuMusic() {
         for (MusicTrack track : musicTracks) {
-            if (hasAny(track.name, "title", "main menu", "menu theme", "menu music")
-                    || hasAny(track.path, "title", "main menu", "menu theme", "menu music")) {
+            if (hasAny(track.name, "title", "main menu", "menu theme", "menu music", "menu")
+                    || hasAny(track.path, "title", "main menu", "menu theme", "menu music", "menu")) {
                 File file = trackFile(track);
                 if (file != null) return file;
             }
@@ -436,7 +436,7 @@ final class GameAudio {
     synchronized void updateMusic(int floorNo, boolean bossActive) {
         if (released) return;
         if (musicDeath) { musicDeath = false; musicFloor = -1; musicBoss = false; }
-        if (musicFloor == floorNo && musicBoss == bossActive && music != null) return;
+        if (musicFloor == floorNo && musicBoss == bossActive) return;
         File track = chooseGameMusic(floorNo, bossActive);
         musicFloor = floorNo; musicBoss = bossActive;
         if (track != null) switchMusic(track); else stopMusic();
