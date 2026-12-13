@@ -157,6 +157,7 @@ public final class Game {
     final List<Fx> fxs = new ArrayList<>();
     final List<Fx> bloodStains = new ArrayList<>();
     final List<AmbientFly> ambientFlies = new ArrayList<>();
+    Random ambientRnd = new Random(0);
     public final List<Pickup> pickups = new ArrayList<>();
     final List<BombE> bombList = new ArrayList<>();
     public final List<Door> doors = new ArrayList<>();
@@ -239,6 +240,7 @@ public final class Game {
         ambientFlies.clear();
         long roomSeed = seed ^ (((long) floorNo) << 40) ^ (((long) room.gx) << 20) ^ room.gy;
         Random ambient = new Random(roomSeed);
+        ambientRnd = ambient;
         int count = 3 + ambient.nextInt(3);
         for (int i = 0; i < count; i++) {
             AmbientFly fly = new AmbientFly();
@@ -257,9 +259,9 @@ public final class Game {
         for (AmbientFly fly : ambientFlies) {
             if (--fly.changeIn <= 0) {
                 // Slow, irregular drifting rather than enemy-like pursuit or combat movement.
-                fly.vx = (rnd.nextFloat() - 0.5f) * 0.22f;
-                fly.vy = (rnd.nextFloat() - 0.5f) * 0.18f;
-                fly.changeIn = 35 + rnd.nextInt(65);
+                fly.vx = (ambientRnd.nextFloat() - 0.5f) * 0.22f;
+                fly.vy = (ambientRnd.nextFloat() - 0.5f) * 0.18f;
+                fly.changeIn = 35 + ambientRnd.nextInt(65);
             }
             fly.x += fly.vx;
             fly.y += fly.vy;
