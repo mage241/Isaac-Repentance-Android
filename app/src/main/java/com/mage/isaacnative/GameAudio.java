@@ -430,15 +430,16 @@ final class GameAudio {
         if (released) return;
         musicFloor = -1; musicBoss = false; musicDeath = false;
         File track = chooseMenuMusic();
-        if (track != null) switchMusic(track);
+        if (track != null) switchMusic(track); else stopMusic();
     }
 
     synchronized void updateMusic(int floorNo, boolean bossActive) {
-        if (released || musicDeath) return;
+        if (released) return;
+        if (musicDeath) { musicDeath = false; musicFloor = -1; musicBoss = false; }
         if (musicFloor == floorNo && musicBoss == bossActive && music != null) return;
         File track = chooseGameMusic(floorNo, bossActive);
         musicFloor = floorNo; musicBoss = bossActive;
-        if (track != null) switchMusic(track);
+        if (track != null) switchMusic(track); else stopMusic();
     }
 
     synchronized void playDeathMusic() {
@@ -500,10 +501,6 @@ final class GameAudio {
     private void beginCrossfade(MediaPlayer old, MediaPlayer next, boolean oldWasPrepared) {
         fadingMusic = old;
         fadingPrepared = oldWasPrepared;
-        if (paused) {
-            try { if (old.isPlaying()) old.pause(); } catch (IllegalStateException ignored) { }
-            return;
-        }
         final int[] step = {0};
         fadeRunnable = new Runnable() {
             @Override public void run() {
