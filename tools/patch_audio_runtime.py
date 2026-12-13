@@ -305,7 +305,6 @@ s = once(s, """            backgrounded = true;
             if (audio != null) audio.setPaused(true);
             checkpointRequested = true;""",
 """            backgrounded = true;
-            wasPausedBeforeBackground = paused;
             paused = true;
             pauseOverlayVisible = true;
             pauseOptions = false;
