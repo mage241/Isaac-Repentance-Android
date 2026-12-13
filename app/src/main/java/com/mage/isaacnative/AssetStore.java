@@ -159,16 +159,22 @@ public final class AssetStore implements Loader {
 
     // ---- importing --------------------------------------------------------------------
 
-    /** Imports a separate SFX or music archive without touching graphics, mods, or saves. */
+    /** Imports a separate SFX or music archive without touching graphics, mods, or saves.
+     * Also preserves the original sounds.xml/music.xml catalog when the selected archive
+     * contains it, because those catalogs map in-game events/stages to the imported files.
+     */
     public static int importAudioZip(Context c, Uri uri, String kind, Progress cb) throws IOException {
         if (uri == null) throw new IOException("No audio ZIP was selected.");
         if (!"sfx".equals(kind) && !"music".equals(kind)) throw new IOException("Unknown audio pack type.");
         File stage = new File(c.getFilesDir(), "audio-import-" + kind);
         deleteRec(stage);
-        if (!stage.mkdirs() && !stage.isDirectory()) throw new IOException("Could not create audio staging folder.");
+        File audioStage = new File(stage, "audio");
+        if (!audioStage.mkdirs() && !audioStage.isDirectory()) throw new IOException("Could not create audio staging folder.");
+        File metadataStage = new File(stage, "metadata.xml");
+        String metadataName = "sfx".equals(kind) ? "sounds.xml" : "music.xml";
         int count = 0;
         long bytes = 0;
-        String stageCanon = stage.getCanonicalPath() + File.separator;
+        String stageCanon = audioStage.getCanonicalPath() + File.separator;
         try {
             InputStream opened = c.getContentResolver().openInputStream(uri);
             if (opened == null) throw new IOException("Android could not open the selected ZIP.");
@@ -178,8 +184,23 @@ public final class AssetStore implements Loader {
                 ZipEntry entry;
                 while ((entry = zin.getNextEntry()) != null) {
                     if (entry.isDirectory()) continue;
-                    String original = entry.getName().replace('\\', '/');
+                    String original = entry.getName().replace('\\\\', '/');
                     String lower = original.toLowerCase(Locale.ROOT);
+                    String basename = original.substring(original.lastIndexOf('/') + 1);
+                    if (metadataName.equalsIgnoreCase(basename)) {
+                        if (!metadataStage.isFile()) {
+                            try (OutputStream os = new FileOutputStream(metadataStage)) {
+                                int n;
+                                while ((n = zin.read(buf)) != -1) {
+                                    if (n == 0) continue;
+                                    if (n > MAX_UNCOMPRESSED_BYTES - bytes) throw new IOException("Audio ZIP exceeds the 3 GiB extraction limit.");
+                                    bytes += n;
+                                    os.write(buf, 0, n);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     String prefix = "resources/" + kind + "/";
                     String shortPrefix = kind + "/";
                     String relative;
@@ -199,7 +220,7 @@ public final class AssetStore implements Loader {
                     if (!supported) continue;
                     relative = safeRelative(relative);
                     if (relative == null || relative.isEmpty()) throw new IOException("Unsafe audio path: " + original);
-                    File out = new File(stage, relative);
+                    File out = new File(audioStage, relative);
                     if (!out.getCanonicalPath().startsWith(stageCanon)) throw new IOException("Unsafe audio path: " + original);
                     File parent = out.getParentFile();
                     if (parent != null && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("Could not create audio folder.");
@@ -217,9 +238,22 @@ public final class AssetStore implements Loader {
                 }
             }
             if (count == 0) throw new IOException("No supported " + kind + " audio files found. Expected a " + kind + "/ folder with WAV/OGG/MP3 files.");
-            File destination = new File(new File(resRoot(c), "resources"), kind);
+            File resources = new File(resRoot(c), "resources");
+            File destination = new File(resources, kind);
             if (!destination.mkdirs() && !destination.isDirectory()) throw new IOException("Could not create installed audio folder.");
-            copyTree(stage, destination);
+            copyTree(audioStage, destination);
+            // Metadata is optional, but when supplied it must live beside resources/sfx
+            // and resources/music (not inside those folders) for GameAudio to resolve it.
+            if (metadataStage.isFile()) {
+                if (!resources.mkdirs() && !resources.isDirectory()) throw new IOException("Could not create resources folder.");
+                File target = new File(resources, metadataName);
+                try (InputStream in = new BufferedInputStream(new FileInputStream(metadataStage));
+                     OutputStream out = new BufferedOutputStream(new FileOutputStream(target))) {
+                    byte[] buffer = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                }
+            }
             return count;
         } finally {
             deleteRec(stage);
