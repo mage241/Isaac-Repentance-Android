@@ -92,6 +92,19 @@ public final class Game {
     public boolean dead, godMode;
     String msg1 = "", msg2 = "";
     final List<Integer> owned = new ArrayList<>();
+    final List<String> audioEvents = new ArrayList<>();
+
+    /** Audio events are drained by the Android presentation layer after each simulation tick. */
+    public List<String> drainAudioEvents() {
+        List<String> out = new ArrayList<>(audioEvents);
+        audioEvents.clear();
+        return out;
+    }
+
+    public boolean bossActive() {
+        for (Enemy e : enemies) if (e.type == MONSTRO && e.hp > 0) return true;
+        return false;
+    }
 
     Anm2Instance body, head;
     public Floor floor;
@@ -146,6 +159,7 @@ public final class Game {
         speed = character.speed; tearSpeed = character.tearSpeed;
         tearLife = 30; triple = false; activeItem = -1; charge = 0; owned.clear();
         dead = false; deadTimer = 0; invuln = 0; kills = 0; roomsCleared = 0; floorNo = 0;
+        audioEvents.clear();
         Anm2 p = A(character.animationPath);
         if (character.sheetPath != null && !character.sheetPath.isEmpty()) {
             p.sheets.put(0, character.sheetPath);
@@ -436,7 +450,7 @@ public final class Game {
         if (invuln > 0) invuln--;
         if (doorCd > 0) doorCd--;
 
-        if (bombPressed && bombs > 0) { bombs--; BombE b = new BombE(); b.x = px; b.y = py + 2; b.a = inst("004.000_bomb.anm2", "Pulse"); bombList.add(b); }
+        if (bombPressed && bombs > 0) { bombs--; BombE b = new BombE(); b.x = px; b.y = py + 2; b.a = inst("004.000_bomb.anm2", "Pulse"); bombList.add(b); audioEvents.add("bomb"); }
         if (itemPressed && activeItem == 45 && charge >= 4) { charge = 0; hp = Math.min(maxHp, hp + 2); Fx f = new Fx(); f.x = px; f.y = py - 10; f.a = inst("1000.016_poof02.anm2", "Poof"); fxs.add(f); }
         bombPressed = itemPressed = false; tapPressed = false;
 
@@ -494,6 +508,7 @@ public final class Game {
             }
             eyeSide++;
             fireCd = Math.max(3, Math.round(tearDelay)); headShoot = 5;
+            audioEvents.add("shoot");
         }
     }
 
@@ -525,11 +540,11 @@ public final class Game {
         }
     }
 
-    void damageEnemy(Enemy e, float d) { e.hp -= d; e.hurt = 3; }
+    void damageEnemy(Enemy e, float d) { e.hp -= d; e.hurt = 3; audioEvents.add("enemy_hit"); }
 
     void hurtPlayer(int half) {
         if (invuln > 0 || dead || godMode) return;
-        hp -= half; invuln = 60;
+        hp -= half; invuln = 60; audioEvents.add("player_damage");
         if (hp <= 0) { hp = 0; dead = true; deadTimer = 0; body.play("Death", true); body.paused = false; }
     }
 
@@ -615,7 +630,7 @@ public final class Game {
             if (e.hp <= 0) {
                 Fx f = new Fx(); f.x = e.x; f.y = e.y - 4; f.a = inst("1000.002_blood explosion.anm2", e.type == MONSTRO ? "Poof_Large1" : "Poof_Small");
                 f.sx = e.type == MONSTRO ? 1.6f : 1f; fxs.add(f);
-                kills++; it.remove();
+                kills++; audioEvents.add("enemy_death"); it.remove();
             }
         }
     }
@@ -662,6 +677,7 @@ public final class Game {
             b.a.update(1f); b.fuse--;
             if (b.fuse > 0) continue;
             Fx f = new Fx(); f.x = b.x; f.y = b.y; f.a = inst("1000.001_bomb explosion.anm2", "Explosion"); fxs.add(f);
+            audioEvents.add("explosion");
             for (Enemy e : enemies) if (!e.invuln && Math.hypot(e.x - b.x, e.y - b.y) < 62) damageEnemy(e, e.type == MONSTRO ? 40 : 60);
             if (Math.hypot(px - b.x, py - b.y) < 46) hurtPlayer(2);
             for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++)
@@ -684,7 +700,7 @@ public final class Game {
                     case P_BOMB: bombs++; break;
                     default: keys++;
                 }
-                if (ok) { p.taken = true; p.a.play("Collect", true); }
+                if (ok) { p.taken = true; p.a.play("Collect", true); audioEvents.add("pickup"); }
             }
         }
         // pedestal
@@ -697,7 +713,7 @@ public final class Game {
     }
 
     void takeItem(int id) {
-        cur.pedestalTaken = true; pedestal.play("Empty", true); owned.add(id);
+        cur.pedestalTaken = true; pedestal.play("Empty", true); owned.add(id); audioEvents.add("item");
         String[] it = itemInfo(id);
         switch (id) {
             case 1: tearDelay *= 0.75f; break;
@@ -730,7 +746,7 @@ public final class Game {
 
     void checkClear() {
         if (cur.cleared || !enemies.isEmpty()) return;
-        cur.cleared = true; roomsCleared++;
+        cur.cleared = true; roomsCleared++; audioEvents.add("clear");
         for (Door d : doors) if (!d.locked) { d.open = true; d.a.play("Open", true); }
         if (activeItem >= 0 && charge < 4) charge++;
         if (cur.type == Floor.BOSS) {
