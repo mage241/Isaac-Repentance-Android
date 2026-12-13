@@ -159,6 +159,93 @@ guard = '''    private void showMenu() {
 if guard not in m:
     m = m.replace(marker, guard, 1)
 
+
+# Add the two audio pickers and route all three archive types through one safe
+# activity-result handler. The uploaded source archive is an older save-aware
+# version, so patch its original resource-only handler here.
+m = m.replace(
+    '    private static final int REQ_ZIP = 1;\\n',
+    '    private static final int REQ_ZIP = 1;\\n'
+    '    private static final int REQ_SFX_ZIP = 2;\\n'
+    '    private static final int REQ_MUSIC_ZIP = 3;\\n', 1)
+
+if 'requestSfxImport()' not in m:
+    m = m.replace(
+        '    @Override public String status() { return status; }\\n',
+        '    @Override public String status() { return status; }\\n'
+        '    @Override public int sfxCount() { return AssetStore.importedAudioCount(this, "sfx"); }\\n'
+        '    @Override public int musicCount() { return AssetStore.importedAudioCount(this, "music"); }\\n', 1)
+
+old_picker = '''    @Override public void requestImport() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, REQ_ZIP);
+    }'''
+new_picker = '''    @Override public void requestImport() { requestZip(REQ_ZIP); }
+    @Override public void requestSfxImport() { requestZip(REQ_SFX_ZIP); }
+    @Override public void requestMusicImport() { requestZip(REQ_MUSIC_ZIP); }
+
+    private void requestZip(int requestCode) {
+        if (importing) return;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, requestCode);
+    }'''
+if old_picker in m:
+    m = m.replace(old_picker, new_picker, 1)
+elif 'private void requestZip(int requestCode)' not in m:
+    raise SystemExit('Resource ZIP picker method not found')
+
+start = m.find('    @Override\\n    protected void onActivityResult(int req, int res, Intent data) {')
+end = m.find('\\n    @Override\\n    protected void onPause()', start)
+if start < 0 or end < 0:
+    raise SystemExit('Activity result handler boundaries not found')
+handler = '''    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if ((req != REQ_ZIP && req != REQ_SFX_ZIP && req != REQ_MUSIC_ZIP)
+                || res != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        final boolean audioPack = req == REQ_SFX_ZIP || req == REQ_MUSIC_ZIP;
+        final String kind = req == REQ_SFX_ZIP ? "sfx" : "music";
+        importing = true;
+        status = audioPack ? ("IMPORTING " + kind.toUpperCase(Locale.ROOT) + "...") : "IMPORTING...";
+        if (importGate != null) importGate.invalidate();
+        new Thread(() -> {
+            try {
+                int n;
+                if (audioPack) {
+                    n = AssetStore.importAudioZip(this, uri, kind, (files, cur) -> {
+                        status = "IMPORTING " + kind.toUpperCase(Locale.ROOT) + " " + files + " FILES";
+                        runOnUiThread(() -> { if (importGate != null) importGate.invalidate(); });
+                    });
+                } else {
+                    n = AssetStore.importZip(this, uri, (files, cur) -> {
+                        status = "IMPORTING " + files + " FILES";
+                        runOnUiThread(() -> { if (importGate != null) importGate.invalidate(); });
+                    });
+                }
+                importing = false;
+                status = audioPack
+                    ? ("IMPORTED " + n + " " + kind.toUpperCase(Locale.ROOT) + " FILES")
+                    : ("IMPORTED " + n + " RESOURCE FILES");
+                runOnUiThread(() -> {
+                    if (importGate != null) importGate.invalidate();
+                    if (allPacksReady()) showMenu();
+                });
+            } catch (Throwable t) {
+                Log.e(TAG, "import failed", t);
+                importing = false;
+                status = "IMPORT FAILED - " + shortError(t);
+                runOnUiThread(() -> { if (importGate != null) importGate.invalidate(); });
+            }
+        }).start();
+    }
+'''
+m = m[:start] + handler + m[end:]
+
 gate.write_text(g)
 main.write_text(m)
 print('First-launch screen now contains exactly three ZIP import buttons and waits for all packs.')
