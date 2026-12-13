@@ -457,7 +457,7 @@ public final class Game {
         if (doorCd > 0) doorCd--;
 
         if (bombPressed && bombs > 0) { bombs--; BombE b = new BombE(); b.x = px; b.y = py + 2; b.a = inst("004.000_bomb.anm2", "Pulse"); bombList.add(b); audioEvents.add("bomb"); }
-        if (itemPressed && activeItem == 45 && charge >= 4) { charge = 0; hp = Math.min(maxHp, hp + 2); Fx f = new Fx(); f.x = px; f.y = py - 10; f.a = inst("1000.016_poof02.anm2", "Poof"); fxs.add(f); }
+        if (itemPressed && activeItem == 45 && charge >= 4) { charge = 0; hp = Math.min(maxHp, hp + 2); audioEvents.add("active_item"); Fx f = new Fx(); f.x = px; f.y = py - 10; f.a = inst("1000.016_poof02.anm2", "Poof"); fxs.add(f); }
         bombPressed = itemPressed = false; tapPressed = false;
 
         updatePlayer();
@@ -649,7 +649,7 @@ public final class Game {
                 if (e.a.time >= 44) e.a.play("Walk", true);
                 moveGround(e, dx / dist * 0.8f, dy / dist * 0.8f);
                 if (Math.abs(dx) > 3) e.faceX = dx < 0 ? -1 : 1;
-                if (--e.cd <= 0) { if (rnd.nextBoolean()) { e.state = 1; e.a.play("JumpUp", true); } else { e.state = 4; e.a.play("Taunt", true); e.t = 0; } }
+                if (--e.cd <= 0) { if (rnd.nextBoolean()) { e.state = 1; e.a.play("JumpUp", true); audioEvents.add("boss_jump"); } else { e.state = 4; e.a.play("Taunt", true); e.t = 0; } }
                 break;
             }
             case 1: e.a.update(1f); if (e.a.finished) { e.state = 2; e.hidden = true; e.invuln = true; e.t = 0; } break;
@@ -671,6 +671,7 @@ public final class Game {
             default: { // spit
                 e.a.update(1f);
                 if (e.a.time == 24 || e.a.time == 40) {
+                    audioEvents.add("boss_spit");
                     for (int k = -2; k <= 2; k++) { double ang = Math.atan2(dy, dx) + k * 0.28; enemyTear(e.x, e.y - 8, (float) Math.cos(ang), (float) Math.sin(ang), 2.8f); }
                 }
                 if (e.a.finished) { e.state = 0; e.cd = 70 + rnd.nextInt(50); }
