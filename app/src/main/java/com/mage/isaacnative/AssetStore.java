@@ -227,8 +227,8 @@ public final class AssetStore implements Loader {
             }
 
             try (OutputStream os = new FileOutputStream(new File(stage, "ready.txt"))) {
-                String summary = "files=" + fileCount + "\\nbase_gfx=" + gfxCount
-                        + "\\nfrench_files=" + frenchCount + "\\nmod_files=" + modCount + "\\n";
+                String summary = "files=" + fileCount + "\nbase_gfx=" + gfxCount
+                        + "\nfrench_files=" + frenchCount + "\nmod_files=" + modCount + "\n";
                 os.write(summary.getBytes("UTF-8"));
             }
 
