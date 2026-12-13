@@ -693,7 +693,7 @@ public final class Game {
 
     void hurtPlayer(int half, String cause) {
         if (invuln > 0 || dead || godMode) return;
-        hp -= half; invuln = 60; audioEvents.add("player_damage");
+        hp -= half; invuln = 60;
         if (hp <= 0) {
             hp = 0; dead = true; deadTimer = 0;
             deathCause = (cause == null || cause.isEmpty()) ? "UNKNOWN" : cause;
@@ -701,6 +701,8 @@ public final class Game {
             catch (Exception ignored) { deathScreenArt = null; }
             audioEvents.add("player_death");
             body.play("Death", true); body.paused = false;
+        } else {
+            audioEvents.add("player_damage");
         }
     }
 
