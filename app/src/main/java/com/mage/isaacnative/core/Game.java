@@ -225,7 +225,9 @@ public final class Game {
 
     int randomItem() {
         if (resourceCatalog != null && !resourceCatalog.isEmpty()) {
-            return resourceCatalog.randomTreasureItem(rnd, owned, 22);
+            int[] supported = new int[ITEMS.length];
+            for (int i = 0; i < ITEMS.length; i++) supported[i] = Integer.parseInt(ITEMS[i][0]);
+            return resourceCatalog.randomTreasureItem(rnd, owned, supported, 22);
         }
         List<Integer> pool = new ArrayList<>();
         for (int i = 0; i < ITEMS.length; i++) if (!owned.contains(Integer.parseInt(ITEMS[i][0]))) pool.add(Integer.parseInt(ITEMS[i][0]));
