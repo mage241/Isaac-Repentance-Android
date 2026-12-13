@@ -110,10 +110,12 @@ final class GameAudio {
 
     void updateMusic(int floorNo, boolean bossActive) {
         if (released || (musicFloor == floorNo && musicBoss == bossActive)) return;
+        File track = chooseMusic(floorNo, bossActive);
+        // Do not cache a failed lookup: a resource import or a later retry may make
+        // the requested track available without changing floors.
+        if (track == null) return;
         musicFloor = floorNo;
         musicBoss = bossActive;
-        File track = chooseMusic(floorNo, bossActive);
-        if (track == null) return;
         stopMusic();
         try {
             MediaPlayer next = new MediaPlayer();
