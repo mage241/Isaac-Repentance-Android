@@ -29,31 +29,14 @@ jobs:
             echo "Waiting for IsaacNative-save-system-update.zip to be uploaded to this branch."
           fi
 
-      - name: Apply uploaded source ZIP
-        if: github.ref != 'refs/heads/save-system-build' || steps.source-check.outputs.ready == 'true'
-        shell: bash
+      - name: Use committed Android source
         run: |
-          ZIP=""
-          if [ -f IsaacNative-save-system-update-1.zip ]; then
-            ZIP="IsaacNative-save-system-update-1.zip"
-          elif [ -f IsaacNative-save-system-update.zip ]; then
-            ZIP="IsaacNative-save-system-update.zip"
-          fi
-          if [ -n "$ZIP" ]; then
-            echo "Applying source archive: $ZIP"
-            unzip -l "$ZIP"
-            mkdir -p /tmp/isaac-source
-            unzip -q "$ZIP" -d /tmp/isaac-source
-            cp -a /tmp/isaac-source/. .
-            test -f app/src/main/java/com/mage/isaacnative/MainActivity.java
-            echo "Applied source archive successfully."
-          else
-            echo "No source archive found."
-            exit 1
-          fi
+          test -f app/src/main/java/com/mage/isaacnative/MainActivity.java
+          test -f app/src/main/java/com/mage/isaacnative/core/ResourceCatalog.java
+          echo "Building the committed repository source; stale uploaded ZIPs are not overlaid."
 
       - name: Fix missing title logo and validate Repentance assets
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: github.ref == 'refs/heads/save-system-build'
         shell: bash
         run: |
           python3 - <<'PY'
