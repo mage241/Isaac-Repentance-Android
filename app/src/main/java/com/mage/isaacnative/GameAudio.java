@@ -168,7 +168,7 @@ final class GameAudio {
 
     private static File resolveAudio(File resources, String raw, String folder) {
         if (raw == null || raw.trim().isEmpty()) return null;
-        String p = raw.trim().replace('\\', '/');
+        String p = raw.trim().replace('\\', '/').toLowerCase(Locale.ROOT);
         while (p.startsWith("/")) p = p.substring(1);
         if (p.contains("../")) return null;
         File direct = new File(resources, p);
