@@ -28,6 +28,8 @@ public final class Game {
     public static final String DEFAULT_PLAYER_ANIMATION = "001.000_player.anm2";
     private final CharacterDefinition character;
     private final ResourceCatalog resourceCatalog;
+    private StageRoomCatalog stageRoomCatalog;
+    private int stageRoomCatalogIndex = -1;
 
     // enemy types
     public static final int FLY = 0, GAPER = 1, POOTER = 2, CLOTTY = 3, MONSTRO = 4;
@@ -156,6 +158,12 @@ public final class Game {
     }
 
     void newFloor() {
+        int stageIndex = Math.min(floorNo / 2, 3);
+        if (stageRoomCatalogIndex != stageIndex) {
+            String[] roomFiles = {"01.basement.stb", "02.cellar.stb", "04.caves.stb", "05.catacombs.stb"};
+            stageRoomCatalog = StageRoomCatalog.load(loader, roomFiles[stageIndex]);
+            stageRoomCatalogIndex = stageIndex;
+        }
         floor = Floor.generate(rnd, floorNo);
         String nm = THEME_NAMES[Math.min(floorNo / 2, 3)] + " " + ROMAN[floorNo % 2];
         cur = floor.start;
@@ -192,6 +200,25 @@ public final class Game {
             r.spawns.add(new float[]{MONSTRO, MID_X, MID_Y - 30});
             return;
         }
+        if (r.type == Floor.NORMAL && stageRoomCatalog != null && stageRoomCatalog.size() > 0) {
+            int openDoors = 0;
+            for (int d = 0; d < 4; d++) if (floor.neighbor(r, d) != null) openDoors++;
+            for (int attempt = 0; attempt < 8 && r.spawns.isEmpty(); attempt++) {
+                StageRoomCatalog.Template template = stageRoomCatalog.chooseDefault(rnd, openDoors);
+                if (template == null) break;
+                for (StageRoomCatalog.Spawn spawn : template.spawns) {
+                    StageRoomCatalog.Entity entity = chooseRoomEntity(spawn.entities);
+                    if (entity == null) continue;
+                    int type = mapRoomEntity(entity);
+                    if (type < 0) continue;
+                    int gx = Math.max(0, Math.min(GX - 1, spawn.x - 1));
+                    int gy = Math.max(0, Math.min(GY - 1, spawn.y - 1));
+                    float x = cellX(gx), y = cellY(gy);
+                    if (!rockCell(r, x, y)) r.spawns.add(new float[]{type, x, y});
+                }
+            }
+            if (!r.spawns.isEmpty()) return;
+        }
         int n = 2 + rnd.nextInt(2) + floorNo / 2;
         for (int k = 0; k < n; k++) {
             int[] pool = {FLY, FLY, GAPER, GAPER, POOTER, CLOTTY};
@@ -204,6 +231,31 @@ public final class Game {
             } while (tries < 40 && (rockCell(r, x, y) || Math.hypot(x - MID_X, y - MID_Y) < 70
                      || nearDoor(r, x, y)));
             r.spawns.add(new float[]{t, x, y});
+        }
+    }
+
+    StageRoomCatalog.Entity chooseRoomEntity(List<StageRoomCatalog.Entity> entities) {
+        if (entities == null || entities.isEmpty()) return null;
+        double total = 0;
+        for (StageRoomCatalog.Entity e : entities) if (mapRoomEntity(e) >= 0 && e.weight > 0) total += e.weight;
+        if (total <= 0) return null;
+        double roll = rnd.nextDouble() * total;
+        for (StageRoomCatalog.Entity e : entities) {
+            if (mapRoomEntity(e) < 0 || e.weight <= 0) continue;
+            roll -= e.weight;
+            if (roll <= 0) return e;
+        }
+        return null;
+    }
+
+    int mapRoomEntity(StageRoomCatalog.Entity e) {
+        if (e == null || e.variant != 0) return -1;
+        switch (e.type) {
+            case 10: return GAPER;
+            case 11: return CLOTTY;
+            case 13: return FLY;
+            case 14: return POOTER;
+            default: return -1;
         }
     }
 
