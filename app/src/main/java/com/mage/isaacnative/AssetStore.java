@@ -139,7 +139,7 @@ public final class AssetStore implements Loader {
     @Override
     public File resourceFile(String path) {
         if (path == null || path.isEmpty()) return null;
-        String safe = path.replace('\\\\', '/');
+        String safe = path.replace((char) 92, '/');
         if (safe.startsWith("/") || safe.matches("^[a-zA-Z]:.*")) return null;
         for (String part : safe.split("/")) if ("..".equals(part)) return null;
         File base = new File(root, "resources");
