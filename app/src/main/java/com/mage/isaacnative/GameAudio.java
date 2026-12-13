@@ -426,14 +426,14 @@ final class GameAudio {
         try { sounds.play(id, gain, gain, 1, 0, pitch); } catch (RuntimeException ignored) { }
     }
 
-    void playMenuMusic() {
+    synchronized void playMenuMusic() {
         if (released) return;
         musicFloor = -1; musicBoss = false; musicDeath = false;
         File track = chooseMenuMusic();
         if (track != null) switchMusic(track);
     }
 
-    void updateMusic(int floorNo, boolean bossActive) {
+    synchronized void updateMusic(int floorNo, boolean bossActive) {
         if (released || musicDeath) return;
         if (musicFloor == floorNo && musicBoss == bossActive && music != null) return;
         File track = chooseGameMusic(floorNo, bossActive);
@@ -441,7 +441,7 @@ final class GameAudio {
         if (track != null) switchMusic(track);
     }
 
-    void playDeathMusic() {
+    synchronized void playDeathMusic() {
         if (released || musicDeath) return;
         musicDeath = true;
         File track = chooseDeathMusic();
@@ -449,7 +449,7 @@ final class GameAudio {
         else stopMusic();
     }
 
-    private void switchMusic(File file) {
+    private synchronized void switchMusic(File file) {
         if (file == null || released) return;
         String key = file.getAbsolutePath();
         if (key.equals(musicKey) && music != null) return;
@@ -457,6 +457,8 @@ final class GameAudio {
         final MediaPlayer old = music;
         final boolean oldPrepared = musicPrepared;
         music = null; musicPrepared = false;
+        fadingMusic = old;
+        fadingPrepared = oldPrepared;
         musicKey = key;
         try {
             final MediaPlayer next = new MediaPlayer();
@@ -481,6 +483,7 @@ final class GameAudio {
                 synchronized (GameAudio.this) {
                     try { mp.release(); } catch (RuntimeException ignored) { }
                     if (music == mp) { music = null; musicPrepared = false; musicKey = ""; }
+                    if (fadingMusic == old) { releasePlayer(old); fadingMusic = null; fadingPrepared = false; }
                 }
                 return true;
             });
@@ -490,6 +493,7 @@ final class GameAudio {
             if (music != null) { try { music.release(); } catch (RuntimeException ignored2) { } }
             music = null; musicPrepared = false; musicKey = "";
             if (old != null) releasePlayer(old);
+            if (fadingMusic == old) { fadingMusic = null; fadingPrepared = false; }
         }
     }
 
@@ -527,7 +531,7 @@ final class GameAudio {
         fadingMusic = null; fadingPrepared = false;
     }
 
-    private void stopMusic() {
+    private synchronized void stopMusic() {
         synchronized (this) {
             cancelFade();
             releasePlayer(music);
@@ -552,7 +556,7 @@ final class GameAudio {
 
     boolean isReleased() { return released; }
 
-    void release() {
+    synchronized void release() {
         if (released) return;
         released = true;
         stopMusic();
