@@ -21,7 +21,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int REQ_ZIP = 1;
-    private static final int REQ_MOD_ZIP = 2;
+    private static final int REQ_MOD_ZIP = 2;\n    private static final int REQ_SFX_ZIP = 3;\n    private static final int REQ_MUSIC_ZIP = 4;
     private TextView status;
     private Button playBtn;
     private boolean inGame;
@@ -85,6 +85,16 @@ public class MainActivity extends Activity {
         modImport.setText(fr ? "Importer un mod (ZIP)" : "Import mod ZIP");
         modImport.setOnClickListener(v -> pickZip(REQ_MOD_ZIP));
         root.addView(modImport);
+
+        Button sfxImport = new Button(this);
+        sfxImport.setText(fr ? "Importer les effets sonores (sfx.zip)" : "Import sound effects (sfx.zip)");
+        sfxImport.setOnClickListener(v -> pickZip(REQ_SFX_ZIP));
+        root.addView(sfxImport);
+
+        Button musicImport = new Button(this);
+        musicImport.setText(fr ? "Importer la musique (music.zip)" : "Import music (music.zip)");
+        musicImport.setOnClickListener(v -> pickZip(REQ_MUSIC_ZIP));
+        root.addView(musicImport);
 
         Button mods = new Button(this);
         mods.setText(fr ? "Gérer les mods" : "Manage mods");
@@ -176,27 +186,40 @@ public class MainActivity extends Activity {
         boolean ready = AssetStore.isReady(this);
         playBtn.setEnabled(ready);
         int mods = ModManager.list(this).size();
+        int sfx = AssetStore.importedAudioCount(this, "sfx");
+        int music = AssetStore.importedAudioCount(this, "music");
         if (french()) {
-            status.setText(ready
-                ? "Ressources importées (stockage privé). Mods installés : " + mods
-                : "Choisis le ZIP de tes ressources extraites (contenant resources/gfx).");
+            status.setText((ready ? "Ressources graphiques : importées" : "Ressources graphiques : manquantes")
+                + "\\nEffets sonores : " + sfx + " fichiers"
+                + "\\nMusique : " + music + " fichiers"
+                + "\\nMods installés : " + mods);
         } else {
-            status.setText(ready
-                ? "Resources imported (private app storage). Installed mods: " + mods
-                : "Choose your extracted resources ZIP (containing resources/gfx).");
+            status.setText((ready ? "Game resources: imported" : "Game resources: missing")
+                + "\\nSound effects: " + sfx + " files"
+                + "\\nMusic: " + music + " files"
+                + "\\nInstalled mods: " + mods);
         }
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if ((req != REQ_ZIP && req != REQ_MOD_ZIP) || res != RESULT_OK || data == null || data.getData() == null) return;
+        if ((req != REQ_ZIP && req != REQ_MOD_ZIP && req != REQ_SFX_ZIP && req != REQ_MUSIC_ZIP)
+                || res != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
         status.setText(french() ? "Importation en cours..." : "Importing...");
         playBtn.setEnabled(false);
         new Thread(() -> {
             try {
-                if (req == REQ_MOD_ZIP) {
+                if (req == REQ_SFX_ZIP || req == REQ_MUSIC_ZIP) {
+                    String kind = req == REQ_SFX_ZIP ? "sfx" : "music";
+                    int n = AssetStore.importAudioZip(this, uri, kind, (files, cur) ->
+                        runOnUiThread(() -> status.setText((french() ? "Importation audio : " : "Importing audio: ") + files + "\\n" + cur)));
+                    runOnUiThread(() -> {
+                        status.setText((french() ? "Fichiers audio importés : " : "Audio files imported: ") + n);
+                        refreshStatus();
+                    });
+                } else if (req == REQ_MOD_ZIP) {
                     int n = ModManager.importZip(this, uri);
                     runOnUiThread(() -> {
                         status.setText((french() ? "Fichiers de mod importés : " : "Mod files imported: ") + n);
