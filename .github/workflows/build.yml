@@ -59,7 +59,6 @@ jobs:
           FILES=(
             app/src/main/java/com/mage/isaacnative/AssetStore.java
             app/src/main/java/com/mage/isaacnative/GameAudio.java
-            app/src/main/java/com/mage/isaacnative/GameView.java
             app/src/main/java/com/mage/isaacnative/ModManager.java
             app/src/main/java/com/mage/isaacnative/core/Loader.java
             app/src/main/java/com/mage/isaacnative/core/Game.java
