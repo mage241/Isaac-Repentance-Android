@@ -180,15 +180,24 @@ final class GameAudio {
 
     private static File resolveAudio(File resources, String raw, String folder) {
         if (raw == null || raw.trim().isEmpty()) return null;
-        String p = raw.trim().replace('\\', '/').toLowerCase(Locale.ROOT);
+        // Preserve the case used by the original XML: Android's filesystem is case-sensitive.
+        String p = raw.trim().replace('\\', '/');
         while (p.startsWith("/")) p = p.substring(1);
-        if (p.contains("../")) return null;
+        String lower = p.toLowerCase(Locale.ROOT);
+        if (lower.contains("../")) return null;
         File direct = new File(resources, p);
         if (direct.isFile()) return direct;
         File underFolder = new File(new File(resources, folder), p);
         if (underFolder.isFile()) return underFolder;
-        File underMusic = new File(new File(resources, "music"), p);
-        if ("music".equals(folder) && underMusic.isFile()) return underMusic;
+        if ("music".equals(folder)) {
+            File underMusic = new File(new File(resources, "music"), p);
+            if (underMusic.isFile()) return underMusic;
+        }
+        // Some resource XML uses path casing that differs from the extracted archive.
+        for (File candidate : filesUnder(new File(resources, folder))) {
+            if (relativeTo(new File(resources, folder), candidate).equalsIgnoreCase(p)
+                    || relativeTo(resources, candidate).equalsIgnoreCase(p)) return candidate;
+        }
         return null;
     }
 
