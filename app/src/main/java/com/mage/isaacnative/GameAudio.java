@@ -24,8 +24,8 @@ import org.w3c.dom.NodeList;
 
 /**
  * Central Android audio service for player-imported Repentance+ resources.
- * Reads resources/sounds.xml and resources/music.xml when supplied, with conservative
- * filename fallbacks for extracted WAV/OGG/MP3 files. Proprietary FSB banks are not decoded.
+ * Reads only catalog-declared resources/sounds.xml and resources/music.xml entries.
+ * It does not choose arbitrary unlisted music files. Proprietary FSB banks are not decoded.
  */
 final class GameAudio {
     private final SoundPool sounds;
