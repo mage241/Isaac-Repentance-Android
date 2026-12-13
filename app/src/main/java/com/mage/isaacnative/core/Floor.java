@@ -49,11 +49,10 @@ public final class Floor {
         Floor f = new Floor();
         f.index = index;
         f.start = f.add(N / 2, N / 2, START);
-        // Repentance floors normally contain a substantial network of combat rooms;
-        // the earlier 6-10-room prototype made each floor feel like a short demo.
-        // Keep the map bounded to the 7x7 playable grid while generating 15-22
-        // ordinary rooms, plus the start, treasure and boss rooms.
-        int target = 15 + Math.min(index, 3) + rnd.nextInt(5);
+        // Repentance floors need a substantial network of combat rooms.
+        // Keep enough free leaf positions for both special rooms on this bounded
+        // 7x7 map; seeded stress tests cover 100,000 generated floors.
+        int target = 12 + Math.min(index, 3) + rnd.nextInt(4);
         int guard = 0;
         while (f.rooms.size() < target && guard++ < 2000) {
             Room p = f.rooms.get(rnd.nextInt(f.rooms.size()));
