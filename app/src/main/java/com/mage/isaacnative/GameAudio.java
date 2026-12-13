@@ -123,7 +123,6 @@ final class GameAudio {
     private static Map<String, int[]> soundEventIds() {
         Map<String, int[]> m = new HashMap<>();
         m.put("shoot", new int[]{153});                // TEARS_FIRE
-        m.put("tearpoof", new int[]{150});             // TEARIMPACTS
         m.put("player_damage", new int[]{55});         // ISAAC_HURT_GRUNT
         m.put("player_death", new int[]{217});         // ISAAC_DIES
         m.put("enemy_death", new int[]{28, 30});       // DEATH_BURST_LARGE / SMALL
