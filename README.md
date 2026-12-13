@@ -74,7 +74,7 @@ The menu and touch-action labels have English/French toggles. When French is sel
 - Tears, movement, bombs, keys, coins, hearts, rocks, treasure rewards, and a small hand-coded item pool
 - Landscape touch controls
 
-Original `.stb` room pools are now selected across the main Basement, Caves, Depths, Womb, Cathedral, Sheol, Chest, Dark Room, Corpse and Home progression. This remains partial: the current renderer only accepts standard 15x9 default rooms and maps a small subset of original spawn entities. Background themes, floor topology, enemy roster, room geometry and boss logic are still prototype implementations. Audio playback is partially connected to imported files, not a complete recreation of the original audio system.
+Original `.stb` room pools are now selected across the main Basement, Caves, Depths, Womb, Cathedral, Sheol, Chest, Dark Room, Corpse and Home progression. This remains partial: the current renderer only accepts standard 15x9 default rooms and maps a small subset of original spawn entities. The ten main progression chapters now select their matching imported backdrop images; several later chapters reuse a nearby rock sheet where no dedicated sheet is currently wired. Floor topology, room geometry and boss logic are still prototype implementations. Audio playback is partially connected to imported files, not a complete recreation of the original audio system.
 
 ## Build
 
