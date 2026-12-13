@@ -19,7 +19,7 @@ jobs:
 
       - name: Check for uploaded save-system source ZIP
         id: source-check
-        if: github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') || github.ref == 'refs/heads/fix/repentance-plus-ui-assets'
         shell: bash
         run: |
           if [ -f IsaacNative-save-system-update.zip ]; then
@@ -75,7 +75,7 @@ jobs:
           done
 
       - name: Fix missing title logo and validate Repentance assets
-        if: github.ref == 'refs/heads/save-system-build'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets')
         shell: bash
         run: |
           python3 - <<'PY'
@@ -95,7 +95,7 @@ jobs:
           PY
 
       - name: Replace incorrect save-slot art with the game's drawing animation
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -152,32 +152,32 @@ jobs:
           PY
 
       - name: Restore original Repentance menu layouts and row hitboxes
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         run: python3 tools/repair_menu_layout.py
 
 
       - name: Add sliding menu camera transitions
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         run: python3 tools/add_menu_transitions.py
 
       - name: Polish notebook stats and touch interactions
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_authentic_menu_screens.py
 
       - name: Integrate imported audio and room camera transitions
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_gameview_transitions.py
       # First-launch gate now owns all three archive import actions.
       - name: Add separate SFX and music ZIP controls
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_audio_import_ui.py
 
       - name: Wire imported audio to menus, game states and combat events
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         run: python3 tools/patch_audio_runtime.py
 
       - name: Upload unpacked source for inspection
-        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        if: (github.ref == 'refs/heads/save-system-build' || github.ref == 'refs/heads/fix/repentance-plus-ui-assets') && steps.source-check.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: isaacnative-unpacked-source
