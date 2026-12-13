@@ -152,15 +152,16 @@ if "audio.updateMusic(game.floorNo, game.bossActive())" not in s:
     raise SystemExit("Audio integration verification failed")
 if "transitionFrames = 24;" not in s or "detectRoomTransition();" not in s:
     raise SystemExit("Room camera slide verification failed")
-# Fill the entire landscape display. The previous non-transition branch drew the
-# 468x312 room bitmap at native pixel size (top-left corner), ignoring the scale.
+# Fit the complete room inside the landscape viewport. Using max() crops the
+# room vertically on wide phones and makes Isaac/the room appear excessively zoomed.
+# min() preserves the complete 468x312 playfield; the unused side area remains black.
 s = s.replace(
-    "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
     "float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
+    "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);",
     1
 )
-if "float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);" not in s:
-    raise SystemExit("Full-screen camera scaling verification failed")
+if "float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);" not in s:
+    raise SystemExit("Full-room fit scaling verification failed")
 old_plain = "            c.drawBitmap(sceneBitmap, ox, oy, null);"
 new_plain = """            RectF fullScene = new RectF(ox, oy, ox + Game.ROOM_W * s, oy + Game.ROOM_H * s);
             c.drawBitmap(sceneBitmap, null, fullScene, null);"""
