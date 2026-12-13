@@ -213,7 +213,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
                 transitionBitmap = lastSceneBitmap.copy(Bitmap.Config.ARGB_8888, false);
                 transitionDx = Integer.compare(nx, observedRoomX);
                 transitionDy = Integer.compare(ny, observedRoomY);
-                transitionFrames = 10;
+                transitionFrames = 24;
             }
         }
         observedRoomX = nx; observedRoomY = ny;
@@ -236,7 +236,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         float ox = (w - Game.ROOM_W * s) / 2f, oy = (h - Game.ROOM_H * s) / 2f;
         c.save();
         if (transitionBitmap != null && transitionFrames > 0) {
-            float p = 1f - transitionFrames / 10f;
+            float p = 1f - transitionFrames / 24f;
             float dx = transitionDx * Game.ROOM_W * p;
             float dy = transitionDy * Game.ROOM_H * p;
             Matrix oldMatrix = new Matrix();
