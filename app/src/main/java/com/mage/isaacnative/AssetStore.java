@@ -133,6 +133,11 @@ public final class AssetStore implements Loader {
     }
 
     @Override
+    public File resourceFile(String path) {
+        return getResourceFile(appContext, path, true);
+    }
+
+    @Override
     public Anm2 anm2(String name) throws Exception {
         String p = Anm2.normPath(name);
         File f = findGfx(p);
