@@ -232,9 +232,13 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         game.render(gfx);
 
         int w = getWidth(), h = getHeight();
-        float s = Math.min(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);
+        // Fill the landscape display while preserving the original room aspect ratio.
+        // On wide phones this crops the unused top/bottom border (outside the playable
+        // floor) instead of shrinking the room into a small centered rectangle.
+        float s = Math.max(w / (float) Game.ROOM_W, h / (float) Game.ROOM_H);
         float ox = (w - Game.ROOM_W * s) / 2f, oy = (h - Game.ROOM_H * s) / 2f;
         c.save();
+        c.clipRect(0, 0, w, h);
         if (transitionBitmap != null && transitionFrames > 0) {
             float p = 1f - transitionFrames / 24f;
             float dx = transitionDx * Game.ROOM_W * p;
