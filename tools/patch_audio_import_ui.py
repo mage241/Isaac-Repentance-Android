@@ -246,6 +246,16 @@ handler = '''    @Override
 '''
 m = m[:start] + handler + m[end:]
 
+# Remove the legacy resource-only importer from Options: all three ZIPs
+# are selected only from the black first-launch gate.
+menu = Path('app/src/main/java/com/mage/isaacnative/MenuView.java')
+v = menu.read_text()
+v = v.replace('        private final Btn imp = new Btn("IMPORT FILES", 16, 168, 144, 24);\n', '')
+v = v.replace('            UiKit.button(g, imp, 2, UiKit.INK);\n', '')
+v = v.replace('            UiKit.textC(g, "AUDIO IS NOT IMPLEMENTED YET - VOLUMES ARE SAVED FOR LATER", 240, 256, 1, UiKit.DIM);\n', '')
+v = v.replace('            if (imp.hit(x, y)) { delSure = eraseSure = false; host.requestImport(); return; }\n', '')
+menu.write_text(v)
+
 gate.write_text(g)
 main.write_text(m)
 print('First-launch screen now contains exactly three ZIP import buttons and waits for all packs.')
