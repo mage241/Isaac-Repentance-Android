@@ -324,8 +324,8 @@ final class GameAudio {
             }
         }
         if (selected == null) return null;
-        File f = resolveAudio(new File(AssetStoreRootHolder.root), selected.path, "music");
-        if (f == null || !f.isFile()) f = resolveAudio(new File(AssetStoreRootHolder.root), selected.intro, "music");
+        File f = resolveAudio(resourcesRoot, selected.path, "music");
+        if (f == null || !f.isFile()) f = resolveAudio(resourcesRoot, selected.intro, "music");
         return f != null && f.isFile() ? f : null;
     }
 
