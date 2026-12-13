@@ -10,9 +10,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -27,6 +29,8 @@ final class GameAudio {
     private final SoundPool sounds;
     private final Map<String, Integer> soundIds = new HashMap<>();
     private final Map<String, String> soundFiles = new HashMap<>();
+    private final Set<Integer> readySoundIds = Collections.synchronizedSet(new HashSet<Integer>());
+    private final List<String> pendingSounds = Collections.synchronizedList(new ArrayList<String>());
     private final List<MusicTrack> musicTracks = new ArrayList<>();
     private final File resourcesRoot;
     private MediaPlayer music;
@@ -49,7 +53,20 @@ final class GameAudio {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
         sounds = new SoundPool.Builder().setMaxStreams(16).setAudioAttributes(attrs).build();
-        sounds.setOnLoadCompleteListener((pool, sampleId, status) -> { });
+        sounds.setOnLoadCompleteListener((pool, sampleId, status) -> {
+            if (status != 0) return;
+            readySoundIds.add(sampleId);
+            synchronized (pendingSounds) {
+                for (int i = pendingSounds.size() - 1; i >= 0; i--) {
+                    String key = pendingSounds.get(i);
+                    Integer id = soundIds.get(key);
+                    if (id != null && id == sampleId) {
+                        pendingSounds.remove(i);
+                        sounds.play(sampleId, 0.85f, 0.85f, 1, 0, 1f);
+                    }
+                }
+            }
+        });
 
         File resources = new File(AssetStore.resRoot(context), "resources");
         resourcesRoot = resources;
@@ -164,12 +181,19 @@ final class GameAudio {
     }
 
     private void loadSample(String key, File file) {
-        if (file == null || !file.isFile() || soundIds.containsKey(key)
-                || soundFiles.containsValue(file.getAbsolutePath())) return;
+        if (file == null || !file.isFile() || soundIds.containsKey(key)) return;
+        String absolute = file.getAbsolutePath();
+        for (Map.Entry<String, String> loaded : soundFiles.entrySet()) {
+            if (absolute.equals(loaded.getValue())) {
+                soundIds.put(key, soundIds.get(loaded.getKey()));
+                soundFiles.put(key, absolute);
+                return;
+            }
+        }
         try {
-            int id = sounds.load(file.getAbsolutePath(), 1);
+            int id = sounds.load(absolute, 1);
             soundIds.put(key, id);
-            soundFiles.put(key, file.getAbsolutePath());
+            soundFiles.put(key, absolute);
         } catch (RuntimeException ignored) { }
     }
 
@@ -243,7 +267,9 @@ final class GameAudio {
     void play(String event) {
         if (released) return;
         Integer id = soundIds.get(event);
-        if (id != null) sounds.play(id, 0.85f, 0.85f, 1, 0, 1f);
+        if (id == null) return;
+        if (readySoundIds.contains(id)) sounds.play(id, 0.85f, 0.85f, 1, 0, 1f);
+        else pendingSounds.add(event);
     }
 
     void updateMusic(int floorNo, boolean bossActive) {
@@ -320,5 +346,8 @@ final class GameAudio {
         stopMusic();
         sounds.release();
         soundIds.clear();
+        soundFiles.clear();
+        readySoundIds.clear();
+        pendingSounds.clear();
     }
 }
