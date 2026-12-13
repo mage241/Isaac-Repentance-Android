@@ -442,7 +442,10 @@ public final class Game {
             case HOPPER: e.hp = 10; e.r = 9; e.a = inst("029.000_hopper.anm2", "Idle"); e.cd = 25 + rnd.nextInt(30); break;
             case MAGGOT: e.hp = 15; e.r = 9; e.a = inst("021.000_maggot.anm2", "Move Hori"); break;
             case CHARGER: e.hp = 20; e.r = 11; e.a = inst("023.000_charger.anm2", "Move Hori"); e.cd = 45 + rnd.nextInt(35); break;
-            default: e.hp = 220; e.r = 26; e.a = inst("020.000_monstro.anm2", "Walk"); e.cd = 60; break;
+            case MONSTRO: e.hp = 220; e.r = 26; e.a = inst("020.000_monstro.anm2", "Walk"); e.cd = 60; break;
+            // Never disguise an unsupported entity as Monstro. Unknown room-pool IDs are skipped
+            // until their own original Repentance animation and behaviour are implemented.
+            default: return;
         }
         e.hp *= scale; e.maxHp = e.hp;
         e.tx = x; e.ty = y;
