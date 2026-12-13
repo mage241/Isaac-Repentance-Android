@@ -165,8 +165,8 @@ new_plain = """            RectF fullScene = new RectF(ox, oy, ox + Game.ROOM_W 
 if old_plain not in s:
     raise SystemExit("Native-size scene draw anchor not found")
 s = s.replace(old_plain, new_plain, 1)
-if "import android.graphics.RectF;\\n" not in s:
-    s = s.replace("import android.graphics.Matrix;\\n", "import android.graphics.Matrix;\\nimport android.graphics.RectF;\\n", 1)
+if "import android.graphics.RectF;\n" not in s:
+    s = s.replace("import android.graphics.Matrix;\n", "import android.graphics.Matrix;\nimport android.graphics.RectF;\n", 1)
 
 p.write_text(s)
 print("Integrated XML-catalog audio playback and 24-frame room camera slides into save-aware GameView.")
