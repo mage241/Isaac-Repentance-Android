@@ -88,6 +88,14 @@ java -cp out DesktopTest <extracted resources/gfx> <screenshot folder> <seed> <t
 ```
 
 
+### Collectible tear behaviours (December 2026)
+
+Two additional collectibles are now included in the supported pedestal pool:
+- Spoon Bender (ID 3): player tears steer toward the nearest visible living enemy within a limited acquisition radius.
+- My Reflection (ID 5): player tears curve back toward Isaac near the end of their normal flight and disappear when they return close to him.
+
+These effects are applied only while the corresponding collectible is owned. They are native approximations using the prototype's tear simulation; they do not reproduce the original engine's exact tear flags, collision rules, or animation timing.
+
 ### Enemy AI expansion (December 2026)
 
 The stage-room spawn mapper now uses the original entity IDs and variants from the imported `entities2.xml`: Frowning Gaper (10.0), Gaper (10.1), Gusher (11.0), Pacer (11.1), Horf (12.0), Fly (13.0), Pooter (14.0), Clotty (15.0), Maggot (21.0), Charger (23.0) and Hopper (29.0). This corrects the former ID 11 -> Clotty mismatch (Clotty is ID 15).
