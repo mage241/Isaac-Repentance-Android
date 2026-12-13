@@ -244,10 +244,10 @@ public final class Game {
             return;
         }
         if (r.type == Floor.NORMAL && stageRoomCatalog != null && stageRoomCatalog.size() > 0) {
-            int openDoors = 0;
-            for (int d = 0; d < 4; d++) if (floor.neighbor(r, d) != null) openDoors++;
+            boolean[] requiredDoors = new boolean[4];
+            for (int d = 0; d < 4; d++) requiredDoors[d] = floor.neighbor(r, d) != null;
             for (int attempt = 0; attempt < 8 && r.spawns.isEmpty(); attempt++) {
-                StageRoomCatalog.Template template = stageRoomCatalog.chooseDefault(rnd, openDoors);
+                StageRoomCatalog.Template template = stageRoomCatalog.chooseDefault(rnd, requiredDoors);
                 if (template == null) break;
                 for (StageRoomCatalog.Spawn spawn : template.spawns) {
                     StageRoomCatalog.Entity entity = chooseRoomEntity(spawn.entities);
