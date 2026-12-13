@@ -632,6 +632,7 @@ public final class Game {
     }
 
     void popTear(PTear t) {
+        audioEvents.add("tearpoof");
         Fx f = new Fx(); f.x = t.x; f.y = t.y; f.a = inst("1000.012_tear poof_small.anm2", "Poof"); fxs.add(f);
     }
 
@@ -698,6 +699,7 @@ public final class Game {
             deathCause = (cause == null || cause.isEmpty()) ? "UNKNOWN" : cause;
             try { deathScreenArt = new Anm2Instance(A("ui/death screen.anm2")).playFirst(); }
             catch (Exception ignored) { deathScreenArt = null; }
+            audioEvents.add("player_death");
             body.play("Death", true); body.paused = false;
         }
     }
@@ -941,8 +943,13 @@ public final class Game {
             audioEvents.add("explosion");
             for (Enemy e : enemies) if (!e.invuln && Math.hypot(e.x - b.x, e.y - b.y) < 62) damageEnemy(e, e.type == MONSTRO ? 40 : 60);
             if (Math.hypot(px - b.x, py - b.y) < 46) hurtPlayer(2, "EXPLOSION");
-            for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++)
-                if (cur.rock[i][j] && Math.hypot(cellX(i) - b.x, cellY(j) - b.y) < 56) cur.rock[i][j] = false;
+            boolean brokeRock = false;
+            for (int i = 0; i < GX; i++) for (int j = 0; j < GY; j++) {
+                if (cur.rock[i][j] && Math.hypot(cellX(i) - b.x, cellY(j) - b.y) < 56) {
+                    cur.rock[i][j] = false; brokeRock = true;
+                }
+            }
+            if (brokeRock) audioEvents.add("rock_break");
             it.remove();
         }
     }
@@ -970,7 +977,7 @@ public final class Game {
                     case P_BOMB: if (bombs >= 99) ok = false; else bombs = Math.min(99, bombs + 1); break;
                     default: if (keys >= 99) ok = false; else keys = Math.min(99, keys + 1);
                 }
-                if (ok) { p.taken = true; p.a.play("Collect", true); audioEvents.add("pickup"); }
+                if (ok) { p.taken = true; p.a.play("Collect", true); audioEvents.add(pickupSound(p.type)); }
             }
         }
         // pedestal
@@ -979,6 +986,16 @@ public final class Game {
         if (trapdoorA != null) {
             trapdoorA.update(1f);
             if (Math.hypot(px - MID_X, py - MID_Y) < 18) { floorNo++; newFloor(); }
+        }
+    }
+
+    static String pickupSound(int type) {
+        switch (type) {
+            case P_COIN: return "pickup_coin";
+            case P_KEY: return "pickup_key";
+            case P_BOMB: return "pickup_bomb";
+            case P_HEART: case P_HALF: return "pickup_heart";
+            default: return "pickup";
         }
     }
 
@@ -1015,7 +1032,7 @@ public final class Game {
         for (Door d : doors) {
             d.a.update(1f);
             if (d.a.finished) {
-                if (d.a.animName().equals("Open") || d.a.animName().equals("KeyOpen")) { d.a.play("Opened", true); }
+                if (d.a.animName().equals("Open") || d.a.animName().equals("KeyOpen")) { d.a.play("Opened", true); audioEvents.add("door"); }
             }
         }
     }
@@ -1058,7 +1075,7 @@ public final class Game {
             }
             if (!at) continue;
             if (d.locked) {
-                if (keys > 0) { keys--; d.locked = false; floor.treasure.unlocked = true; d.a.play("KeyOpen", true); d.open = true; }
+                if (keys > 0) { keys--; d.locked = false; floor.treasure.unlocked = true; d.a.play("KeyOpen", true); d.open = true; audioEvents.add("door"); }
                 continue;
             }
             if (d.open && d.a.animName().equals("Opened")) {
