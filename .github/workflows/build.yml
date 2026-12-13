@@ -155,6 +155,10 @@ jobs:
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         run: python3 tools/repair_menu_layout.py
 
+      - name: Polish notebook stats and touch interactions
+        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        run: python3 tools/patch_authentic_menu_screens.py
+
       - name: Add sliding menu camera transitions
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         run: python3 tools/add_menu_transitions.py
