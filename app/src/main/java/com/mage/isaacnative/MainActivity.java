@@ -219,6 +219,15 @@ public class MainActivity extends Activity {
 
     private void startGame() {
         try {
+            boolean characterAvailable = false;
+            for (ModManager.CharacterInfo info : ModManager.listCharacters(this)) {
+                if (info.definition.id.equals(selectedCharacter.id)) {
+                    selectedCharacter = info.definition;
+                    characterAvailable = true;
+                    break;
+                }
+            }
+            if (!characterAvailable) selectedCharacter = CharacterDefinition.isaac();
             AssetStore store = new AssetStore(this);
             Game game = new Game(store, System.nanoTime(), selectedCharacter);
             inGame = true;
