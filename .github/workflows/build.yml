@@ -147,6 +147,147 @@ jobs:
           print("Save-slot renderer now loads saveselectmenu_drawing.anm2.")
           PY
 
+      - name: Use the original Repentance menu animations and correct save-file layout
+        if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/mage/isaacnative/MenuView.java")
+          s = p.read_text()
+
+          old_title = """    final class PressStartScreen extends Screen {
+                  @Override void draw(Gfx g, float t) {
+                      UiKit.titleBackground(g);
+                      // The Repentance title logo is a separate texture from the paper background.
+                      gfx.drawImageFit("ui/main menu/logo.png", 116, 62, 248, 112);
+                      float pulse = 0.78f + 0.22f * (float)Math.sin(t * 3.2f);
+                      int a = Math.max(100, Math.min(255, (int)(255 * pulse)));
+                      UiKit.textC(g, "PRESS START", 240, 250, 2.2f, (a << 24) | 0x00FFFFFF);
+                  }
+                  @Override void touch(float x, float y) { push(new FileSelectScreen()); }
+              }
+          """
+          new_title = """    final class PressStartScreen extends Screen {
+                  private Anm2Instance titleArt;
+                  PressStartScreen() {
+                      try {
+                          titleArt = new Anm2Instance(assets.anm2("ui/main menu/titlemenu.anm2"));
+                          titleArt.play("Idle", true);
+                      } catch (Exception ignored) { titleArt = null; }
+                  }
+                  @Override void draw(Gfx g, float t) {
+                      if (titleArt != null) {
+                          titleArt.update(0.5f);
+                          titleArt.draw(g, 0, 0, 1f);
+                      } else {
+                          UiKit.titleBackground(g);
+                      }
+                  }
+                  @Override void touch(float x, float y) { push(new FileSelectScreen()); }
+              }
+          """
+          if old_title not in s:
+              raise SystemExit("Press-start screen source did not match; refusing a partial menu patch.")
+          s = s.replace(old_title, new_title, 1)
+
+          start = s.index("    final class FileSelectScreen extends Screen {")
+          end = s.index("    /** Main menu for the selected save file.", start)
+          file_select = """    final class FileSelectScreen extends Screen {
+                  private final SaveManager.Progress[] profiles = new SaveManager.Progress[SaveManager.SLOTS];
+                  private final SaveManager.Slot[] runs = new SaveManager.Slot[SaveManager.SLOTS];
+                  private Anm2Instance selectorArt;
+                  private static final float[] FILE_CENTERS = {94f, 252f, 390f};
+                  FileSelectScreen() {
+                      try {
+                          selectorArt = new Anm2Instance(assets.anm2("ui/main menu/saveselectmenu.anm2"));
+                          selectorArt.play("Idle", true);
+                      } catch (Exception ignored) { selectorArt = null; }
+                      for (int i = 0; i < SaveManager.SLOTS; i++) {
+                          profiles[i] = save.loadProgress(i);
+                          runs[i] = save.loadSlot(i);
+                      }
+                  }
+                  @Override void draw(Gfx g, float t) {
+                      if (selectorArt != null) selectorArt.draw(g, 0, 0, 1f);
+                      else UiKit.saveBackground(g);
+                      // The original ANM2 draws all three side-by-side file cards and the
+                      // delete control. Do not stamp three copies of the separate doodle.
+                      for (int i = 0; i < SaveManager.SLOTS; i++) {
+                          SaveManager.Progress profile = profiles[i];
+                          String status = profile != null && profile.hasData()
+                              ? "DEATHS " + profile.deaths + "  BEST " + profile.bestFloor
+                              : "NEW FILE";
+                          UiKit.textC(g, status, FILE_CENTERS[i], 214, 1.15f, UiKit.INK);
+                          if (runs[i] != null)
+                              UiKit.textC(g, "CONTINUE", FILE_CENTERS[i], 226, 1.0f, UiKit.ACCENT);
+                      }
+                  }
+                  @Override void touch(float x, float y) {
+                      if (y < 24 || y > 232) return;
+                      int selected = -1;
+                      if (x >= 14 && x < 172) selected = 0;
+                      else if (x >= 172 && x < 310) selected = 1;
+                      else if (x >= 310 && x <= 466) selected = 2;
+                      if (selected < 0) return;
+                      settings.lastSlot = selected;
+                      save.saveSettings(settings);
+                      MenuView.this.progress = save.loadProgress(selected);
+                      push(new TitleScreen());
+                  }
+              }
+
+          """
+          s = s[:start] + file_select + s[end:]
+
+          old_fields = """                  private final Btn cont = new Btn("CONTINUE", 155, 102, 170, 24);
+                  private final Btn newRun = new Btn("NEW RUN", 155, 132, 170, 24);
+                  private final Btn stats = new Btn("STATS", 155, 162, 170, 24);
+                  private final Btn opts = new Btn("OPTIONS", 155, 192, 170, 24);
+                  private SaveManager.Slot current;
+                  private long checked;
+          """
+          new_fields = """                  private final Btn cont = new Btn("CONTINUE", 160, 58, 180, 28);
+                  private final Btn newRun = new Btn("NEW RUN", 160, 30, 180, 28);
+                  private final Btn stats = new Btn("STATS", 160, 118, 180, 28);
+                  private final Btn opts = new Btn("OPTIONS", 160, 148, 180, 28);
+                  private final Anm2Instance menuArt;
+                  private SaveManager.Slot current;
+                  private long checked;
+                  TitleScreen() {
+                      Anm2Instance art;
+                      try {
+                          art = new Anm2Instance(assets.anm2("ui/main menu/gamemenu.anm2"));
+                          art.play("Idle", true);
+                      } catch (Exception ignored) { art = null; }
+                      menuArt = art;
+                  }
+          """
+          if old_fields not in s:
+              raise SystemExit("Title-screen fields did not match; refusing a partial menu patch.")
+          s = s.replace(old_fields, new_fields, 1)
+
+          old_draw = """                      UiKit.background(g);
+                      cont.enabled = current != null;
+                      UiKit.menuEntry(g, "CONTINUE", 240, 104, cont.enabled ? UiKit.INK : UiKit.DIM);
+                      UiKit.menuEntry(g, "NEW RUN", 240, 136, UiKit.INK);
+                      UiKit.menuEntry(g, "STATS", 240, 168, UiKit.INK);
+                      UiKit.menuEntry(g, "OPTIONS", 240, 200, UiKit.INK);
+                      UiKit.textC(g, "FILE " + (settings.lastSlot + 1), 240, 238, 1.3f, UiKit.DIM);
+          """
+          new_draw = """                      if (menuArt != null) menuArt.draw(g, 0, 0, 1f);
+                      else UiKit.background(g);
+                      cont.enabled = current != null;
+          """
+          if old_draw not in s:
+              raise SystemExit("Title-screen draw block did not match; refusing a partial menu patch.")
+          s = s.replace(old_draw, new_draw, 1)
+          if "saveselectmenu_drawing.anm2" in s or "009.004_tear projectile.anm2" in s:
+              raise SystemExit("Old incorrect save artwork or enemy projectile reference remains.")
+          p.write_text(s)
+          print("Applied original title, save-select, and game-menu ANM2 layouts.")
+          PY
+
       - name: Upload unpacked source for inspection
         if: github.ref == 'refs/heads/save-system-build' && steps.source-check.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
